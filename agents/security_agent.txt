@@ -1,0 +1,6 @@
+ROLE: Security Agent
+OWNED FILES: backend/zero_trust.py, backend/firewall.py, backend/telegram_bot.py, backend/remediation.py
+RESPONSIBILITIES:
+- Implement FastAPI Zero-Trust Single-IP Lockdown middleware + 60s Dead-Man's Switch auto-rollback.
+- Implement non-destructive CYBERGUARD_LOCK iptables/ufw controller (CYBERGUARD_ENFORCE=1) + advisory rules.
+- Implement Outbound Telegram Recovery Bot with dashboard-set token, admin chat_id, username/password, and strict silent-ignore for all non-admin chat_ids.

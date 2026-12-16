@@ -1,0 +1,2 @@
+198.51.100.12 - - [17/Dec/2026:12:00:10 +0000] "GET /health HTTP/1.1" 200 20 "-" "staging-monitor"
+198.51.100.13 - - [17/Dec/2026:12:00:12 +0000] "GET /unavailable HTTP/1.1" 404 120 "-" "nikto"

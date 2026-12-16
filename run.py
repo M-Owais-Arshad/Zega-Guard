@@ -1,0 +1,39 @@
+import argparse
+import getpass
+import sys
+
+from backend.auth import Auth
+from backend.database import Database
+
+
+def bootstrap_admin(db, username):
+    if not sys.stdin.isatty():
+        raise ValueError("Run administrator setup in an interactive terminal")
+    password = getpass.getpass("New admin password: ")
+    if password != getpass.getpass("Repeat admin password: "):
+        raise ValueError("Passwords did not match")
+    db.initialize()
+    if not Auth(db).bootstrap(username, password):
+        raise ValueError("An administrator already exists")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run CyberGuard Enterprise")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--bootstrap-admin", metavar="USERNAME", help="Create the first admin and exit")
+    args = parser.parse_args()
+    if args.bootstrap_admin:
+        try:
+            bootstrap_admin(Database(), args.bootstrap_admin)
+        except ValueError as exc:
+            parser.exit(1, f"{exc}\n")
+        print("Administrator created.")
+        return
+    import uvicorn
+
+    uvicorn.run("backend.main:app", host=args.host, port=2098, workers=1, proxy_headers=False, access_log=False,
+                http="h11", ws="none", loop="asyncio", lifespan="on")
+
+
+if __name__ == "__main__":
+    main()

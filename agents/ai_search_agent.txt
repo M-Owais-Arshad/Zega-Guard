@@ -1,0 +1,6 @@
+ROLE: AI Search Agent
+OWNED FILES: backend/ai_search.py
+RESPONSIBILITIES:
+- Implement formal SearchProblem (State Space, Initial State, Goal State, Actions, Transition Model, Goal Test, CVSS-derived Step Cost, Admissible Heuristic h(n) <= h*(n)).
+- Implement BFS, DFS, UCS, and A* Search returning path, hops, total_cost, nodes_expanded, traversal_order, and execution_time_ms.
+- Implement AI Optimal Containment / Minimum-Cut Recommender using A* what-if node/edge isolation.

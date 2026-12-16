@@ -1,0 +1,191 @@
+import hashlib
+import os
+import sqlite3
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from fastapi.testclient import TestClient
+
+from backend.auth import RateLimit, hash_password, verify_password
+from backend.database import Database, ROOT
+from backend.main import create_app
+from backend.zero_trust import Access
+
+ADMIN = ("analyst", "sample-admin-password")
+
+
+class StorageTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.db = Database(Path(folder.name) / "test.db")
+        self.db.initialize()
+
+    def test_wal_constraints_rollback_and_idempotency(self):
+        self.db.initialize()
+        with self.db.connect() as conn:
+            self.assertEqual(conn.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0], 5)
+        with self.assertRaises(RuntimeError):
+            with self.db.connect(write=True) as conn:
+                conn.execute("UPDATE hosts SET role='changed'")
+                raise RuntimeError()
+        with self.db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hosts WHERE role='changed'").fetchone()[0], 0)
+        if os.name == "posix":
+            self.assertEqual(self.db.path.stat().st_mode & 0o777, 0o600)
+
+    def test_restart_restores_prior_policy_after_deadline(self):
+        access = Access(self.db)
+        first = access.set(access.policy(True, "198.51.100.10"), "operator", "")
+        access.confirm(first["updated_at"], "operator", "198.51.100.10")
+        access.window = 0.02
+        access.set(access.policy(True, "198.51.100.20"), "operator", "")
+        access.set(access.policy(True, "198.51.100.30"), "operator", "")
+        time.sleep(0.04)
+        restored = Access(self.db).rollback("system", "", expired_only=True)
+        self.assertEqual(restored["whitelist_ip"], "198.51.100.10")
+        self.assertIsNone(restored["pending_confirm_until"])
+
+    def test_password_salts_and_rate_limit(self):
+        first = hash_password(ADMIN[1])
+        second = hash_password(ADMIN[1])
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(bytes.fromhex(first.split("$")[1])), 16)
+        self.assertTrue(verify_password(ADMIN[1], first))
+        self.assertFalse(verify_password("incorrect", first))
+        limiter = RateLimit()
+        self.assertTrue(all(limiter.allow("client") for _ in range(5)))
+        self.assertFalse(limiter.allow("client"))
+
+    def test_new_instance_preserves_operator_changes(self):
+        with self.db.connect(write=True) as conn:
+            conn.execute("DELETE FROM links")
+            conn.execute("DELETE FROM hosts")
+        self.db.initialize()
+        with self.db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0], 0)
+
+    def test_upgrade_existing_access_table(self):
+        ddl = (ROOT / "brain" / "db_schema.sql").read_text(encoding="utf-8")
+        old_path = self.db.path.with_name("before-ledger.db")
+        conn = sqlite3.connect(old_path)
+        try:
+            conn.executescript(ddl.replace("    pending_previous_json TEXT DEFAULT NULL,\n", ""))
+        finally:
+            conn.close()
+        upgraded = Database(old_path)
+        upgraded.initialize()
+        with upgraded.connect() as conn:
+            self.assertIn("pending_previous_json", {row[1] for row in conn.execute("PRAGMA table_info(access_config)")})
+
+    def test_secure_file_creation_requests_posix_mode(self):
+        open_file = Mock(wraps=os.open)
+        posix = SimpleNamespace(name="posix", open=open_file, close=os.close, O_CREAT=os.O_CREAT, O_WRONLY=os.O_WRONLY)
+        with patch("backend.database.os", posix), patch.object(type(self.db.path), "chmod") as chmod:
+            self.db.initialize()
+        open_file.assert_called_once_with(self.db.path, os.O_CREAT | os.O_WRONLY, 0o600)
+        chmod.assert_called_once_with(0o600)
+
+
+class AppCase(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.db_path = Path(folder.name) / "test.db"
+        self.transport_calls = []
+        self.app = create_app(self.db_path, bootstrap=ADMIN, window=1.4, start_telegram=False, telegram=self.telegram)
+        client = TestClient(self.app, client=("198.51.100.8", 40000))
+        self.client = client.__enter__()
+        self.addCleanup(client.__exit__, None, None, None)
+
+    def telegram(self, token, method, *args, **kwargs):
+        self.transport_calls.append(method)
+        return {"is_bot": True, "username": "test_recovery_bot"} if method == "getMe" else {}
+
+    def sign_in(self, client=None):
+        client = client or self.client
+        response = client.post("/api/auth/login", json=dict(zip(("username", "password"), ADMIN)))
+        self.assertEqual(response.status_code, 200, response.text)
+        return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+class CoreApiTest(AppCase):
+    def test_health_static_auth_session_and_logout(self):
+        self.assertEqual(self.client.get("/api/system/health").json(), {"status": "ok"})
+        static = self.client.get("/")
+        self.assertEqual(static.status_code, 200)
+        self.assertIn("Zega Guard", static.text)
+        self.assertIn("frame-ancestors 'none'", static.headers["Content-Security-Policy"])
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        token = self.sign_in()
+        self.assertEqual(self.client.get("/api/auth/me", headers=token).json()["username"], ADMIN[0])
+        with self.app.state.db.connect() as conn:
+            hashed = conn.execute("SELECT token_hash FROM sessions").fetchone()[0]
+        self.assertEqual(hashed, hashlib.sha256(token["Authorization"].split()[1].encode()).hexdigest())
+        self.assertEqual(self.client.post("/api/auth/logout", headers=token).status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me", headers=token).status_code, 401)
+
+    def test_throttling_and_validation_redaction(self):
+        secret = "a" * 257
+        response = self.client.post("/api/auth/login", json={"username": ADMIN[0], "password": secret})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn(secret, response.text)
+        for _ in range(5):
+            self.assertEqual(self.client.post("/api/auth/login", json={"username": ADMIN[0], "password": "bad"}).status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/login", json={"username": ADMIN[0], "password": "bad"}).status_code, 429)
+
+    def test_expired_session(self):
+        token = self.sign_in()
+        with self.app.state.db.connect(write=True) as conn:
+            conn.execute("UPDATE sessions SET expires_at='2000-01-01'")
+        self.assertEqual(self.client.get("/api/auth/me", headers=token).status_code, 401)
+
+    def test_pending_policy_rollback_denials_and_spoofed_forwarding(self):
+        token = self.sign_in()
+        reply = self.client.put("/api/access/config", headers=token,
+                                json={"lockdown_enabled": True, "whitelist_ip": "198.51.100.9"})
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(self.client.get("/api/system/health", headers={"X-Forwarded-For": "198.51.100.9"}).status_code, 403)
+        for _ in range(50):
+            if self.client.get("/api/system/health").status_code == 200:
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.client.get("/api/system/health").status_code, 200)
+        rows = self.client.get("/api/incidents", headers=token).json()
+        self.assertTrue(any(row["event_type"] == "Unauthorized Access" for row in rows))
+
+    def test_confirmation_and_manual_rollback(self):
+        token = self.sign_in()
+        policy = {"lockdown_enabled": True, "whitelist_ip": "198.51.100.8", "backup_ip": "2001:db8::1"}
+        first = self.client.put("/api/access/config", headers=token, json=policy).json()
+        self.assertEqual(self.client.post("/api/access/confirm", headers=token,
+                                         json={"updated_at": "stale"}).status_code, 409)
+        self.assertEqual(self.client.post("/api/access/confirm", headers=token,
+                                         json={"updated_at": first["updated_at"]}).status_code, 200)
+        self.assertEqual(self.client.put("/api/access/config", headers=token, json=policy).status_code, 200)
+        rollback = self.client.post("/api/access/rollback", headers=token).json()
+        self.assertEqual(rollback["whitelist_ip"], policy["whitelist_ip"])
+        self.assertIsNone(rollback["pending_confirm_until"])
+
+    def test_large_body_limit(self):
+        response = self.client.post("/api/logs/ingest", content=b"x" * 2_000_001)
+        self.assertEqual(response.status_code, 413)
+
+    def test_trusted_proxy_can_supply_a_single_address(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.dict(os.environ, {"CYBERGUARD_TRUSTED_PROXIES": "127.0.0.1"}):
+                app = create_app(Path(folder) / "proxy.db", bootstrap=ADMIN, start_telegram=False)
+            with TestClient(app, client=("127.0.0.1", 40000)) as client:
+                headers = {"X-Forwarded-For": "2001:db8::9"}
+                login = client.post("/api/auth/login", headers=headers, json=dict(zip(("username", "password"), ADMIN)))
+                self.assertEqual(login.status_code, 200)
+                auth = {**headers, "Authorization": f"Bearer {login.json()['token']}"}
+                self.assertEqual(client.get("/api/auth/me", headers=auth).status_code, 200)
+                self.assertEqual(client.get("/api/system/health", headers={"X-Forwarded-For": "127.0.0.1, 2001:db8::9"}).status_code, 403)

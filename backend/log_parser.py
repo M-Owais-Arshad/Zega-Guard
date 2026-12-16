@@ -1,0 +1,167 @@
+import csv
+import hashlib
+import io
+import json
+import logging
+import os
+import re
+import sqlite3
+from collections import OrderedDict, deque
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import unquote
+
+from .zero_trust import normalize_ip
+
+SSH = re.compile(r"Failed (?:password|publickey).*? from (?P<ip>\S+)|Invalid user .*? from (?P<invalid>\S+)")
+SSH_ACCEPTED = re.compile(r"Accepted (?:password|publickey).*? from (\S+)")
+SSH_TIME = re.compile(r"^[A-Z][a-z]{2}\s+\d+ \d\d:\d\d:\d\d|^\d{4}-\d\d-\d\dT\S+")
+WEB = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "[A-Z]+ ([^" ]+) HTTP/[^"]+" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
+SIGNATURE = re.compile(r"union\s+select|\bor\s+1\s*=\s*1|<script\b|\.\.[/\\]|(?:[?&])cmd=", re.I)
+SCANNER = re.compile(r"sqlmap|nikto|nmap", re.I)
+MAX_LINE = 16_384
+
+
+def _timestamp(value=None):
+    now = datetime.now(timezone.utc)
+    if not value:
+        return now
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            parsed = datetime.strptime(value, "%d/%b/%Y:%H:%M:%S %z")
+        except ValueError:
+            parsed = datetime.strptime(f"{now.year} {value}", "%Y %b %d %H:%M:%S").astimezone()
+            if (parsed - now).days > 180:
+                parsed = parsed.replace(year=parsed.year - 1)
+    return parsed.astimezone(timezone.utc)
+
+
+def parse_line(line):
+    match = SSH.search(line)
+    if match:
+        stamp = SSH_TIME.match(line)
+        return {"source_ip": match["ip"] or match["invalid"], "timestamp": stamp[0] if stamp else None,
+                "event_type": "ssh_failure"}
+    match = SSH_ACCEPTED.search(line)
+    if match:
+        stamp = SSH_TIME.match(line)
+        return {"source_ip": match[1], "timestamp": stamp[0] if stamp else None, "event_type": "SSH Accepted"}
+    match = WEB.match(line)
+    if match:
+        ip, stamp, path, status, agent = match.groups()
+        return {"source_ip": ip, "timestamp": stamp, "path": path, "status": status, "user_agent": agent or ""}
+    return None
+
+
+class Detector:
+    def __init__(self):
+        self.windows = OrderedDict()
+
+    def _burst(self, key, when, threshold):
+        stamps = self.windows.setdefault(key, deque(maxlen=threshold))
+        self.windows.move_to_end(key)
+        if len(self.windows) > 2048:
+            self.windows.popitem(last=False)
+        if stamps and when < stamps[-1] - 120:
+            return False
+        values = sorted((*stamps, when))
+        newest = values[-1]
+        stamps.clear()
+        stamps.extend(value for value in values if value >= newest - 120)
+        return len(stamps) >= threshold
+
+    def classify(self, record):
+        ip = normalize_ip(str(record["source_ip"]))
+        when = _timestamp(record.get("timestamp"))
+        path = str(record.get("path", ""))
+        agent = str(record.get("user_agent", ""))
+        status = str(record.get("status", ""))
+        event = str(record.get("event_type", ""))
+        if event.lower() == "ssh_failure":
+            burst = self._burst(("ssh", ip), when.timestamp(), 5)
+            return ip, when, "SSH Brute Force" if burst else "SSH Authentication Failure", "High Risk" if burst else "Normal"
+        if SIGNATURE.search(unquote(path)):
+            return ip, when, "Suspicious HTTP Request", "High Risk"
+        scan_burst = status in {"404", "403"} and self._burst(("web", ip), when.timestamp(), 15)
+        if SCANNER.search(agent) or scan_burst:
+            return ip, when, "Scanner Activity", "Suspicious"
+        return ip, when, event[:80] or "Observed Traffic", "Normal"
+
+    def ingest(self, db, name, contents, kind):
+        if kind == "json":
+            parsed = json.loads(contents)
+            records = parsed if isinstance(parsed, list) else [parsed]
+            pairs = ((row, json.dumps(row, sort_keys=True, ensure_ascii=False)) for row in records)
+        elif kind == "csv":
+            pairs = ((row, json.dumps(row, sort_keys=False, ensure_ascii=False))
+                     for row in csv.DictReader(io.StringIO(contents)))
+        else:
+            pairs = ((parse_line(line) if len(line) <= MAX_LINE else None, line) for line in contents.splitlines())
+        imported = []
+        skipped = 0
+        for row, raw in pairs:
+            if not isinstance(row, dict) or len(raw) > MAX_LINE:
+                skipped += 1
+                continue
+            try:
+                ip, when, event, severity = self.classify(row)
+            except (KeyError, ValueError, TypeError, OverflowError):
+                skipped += 1
+                continue
+            uid = hashlib.sha256(f"{name}\0{raw}".encode()).hexdigest()
+            target = str(row.get("target_host") or "Local Host")[:80]
+            imported.append((uid, when.isoformat(), ip, target, event, severity, name, raw))
+        with db.connect(write=True) as conn:
+            changes = conn.total_changes
+            conn.executemany(
+                "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
+                "source_log,raw_line) VALUES (?,?,?,?,?,?,?,?)", imported,
+            )
+            inserted = conn.total_changes - changes
+        return {"inserted": inserted, "skipped": skipped, "duplicates": len(imported) - inserted}
+
+
+class Tailer:
+    def __init__(self, db, paths, stop, interval=5):
+        self.db = db
+        self.paths = tuple(Path(path) for path in paths)
+        self.stop = stop
+        self.interval = interval
+        self.positions = {}
+        self.detector = Detector()
+
+    def poll(self):
+        for path in self.paths:
+            try:
+                with path.open("rb") as handle:
+                    stat = os.fstat(handle.fileno())
+                    identity = (stat.st_dev, stat.st_ino)
+                    old_identity, offset, discard = self.positions.get(path, (identity, stat.st_size, False))
+                    if old_identity != identity or stat.st_size < offset:
+                        offset, discard = 0, False
+                    handle.seek(offset)
+                    data = handle.read(262_144)
+                    if discard and b"\n" in data:
+                        split = data.index(b"\n") + 1
+                        data, offset, discard = data[split:], offset + split, False
+                    if discard:
+                        self.positions[path] = (identity, offset + len(data), True)
+                        continue
+                    end = data.rfind(b"\n") + 1
+                    if end:
+                        self.detector.ingest(self.db, str(path), data[:end].decode("utf-8", errors="replace"), "log")
+                    tail = len(data) - end
+                    discard = tail > MAX_LINE
+                    self.positions[path] = (identity, offset + (len(data) if discard else end), discard)
+            except OSError:
+                continue
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                self.poll()
+            except (csv.Error, ValueError, sqlite3.OperationalError):
+                logging.getLogger(__name__).warning("A log batch could not be read")
+            self.stop.wait(self.interval)

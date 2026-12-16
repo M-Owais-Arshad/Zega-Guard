@@ -1,0 +1,196 @@
+import hashlib
+import logging
+import os
+import sqlite3
+import threading
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from .auth import Admin, Auth, RateLimit
+from .database import ROOT, Database, utcnow
+from .firewall import Firewall
+from .log_parser import Tailer
+from .remediation import router as remediation_router
+from .soc import router as soc_router
+from .telegram_bot import TelegramBot, telegram_call
+from .zero_trust import Access, client_ip, normalize_ip
+
+
+class LoginInput(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AccessInput(BaseModel):
+    lockdown_enabled: bool
+    whitelist_ip: str = Field(default="", max_length=64)
+    backup_ip: str = Field(default="", max_length=64)
+    enforce_kernel: bool = False
+
+
+class Confirmation(BaseModel):
+    updated_at: str = Field(min_length=1, max_length=40)
+
+
+def _deny_event(db, ip):
+    bucket = int(time.time() // 60)
+    uid = hashlib.sha256(f"deny:{ip}:{bucket}".encode()).hexdigest()
+    with db.connect(write=True) as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
+            "source_log,raw_line) VALUES (?,?,?,?,?,?,?,?)",
+            (uid, utcnow(), ip, "CyberGuard", "Unauthorized Access", "High Risk", "access", ""),
+        )
+
+
+def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_paths=(), telegram=telegram_call,
+               start_telegram=True):
+    db = Database(db_path)
+    firewall = firewall if firewall is not None else Firewall(socket_path=os.getenv("CYBERGUARD_FIREWALL_SOCKET"))
+    proxies = {normalize_ip(ip.strip()) for ip in os.getenv("CYBERGUARD_TRUSTED_PROXIES", "").split(",") if ip.strip()}
+    denial_limit = RateLimit(attempts=1, seconds=60)
+
+    @asynccontextmanager
+    async def lifespan(application):
+        db.initialize()
+        auth = Auth(db)
+        if bootstrap:
+            auth.bootstrap(*bootstrap)
+        access = Access(db, firewall=firewall, window=window)
+        try:
+            access.rollback("system", "", expired_only=True)
+            if isinstance(firewall, Firewall):
+                firewall.reconcile(access)
+        except RuntimeError:
+            logging.getLogger(__name__).error("Firewall reconciliation failed at startup. Recovery remains available.")
+        application.state.db = db
+        application.state.auth = auth
+        application.state.access = access
+        bot = TelegramBot(db, access, access.stopped, transport=telegram)
+        application.state.bot = bot
+        workers = [threading.Thread(target=access.watch, daemon=True, name="cyberguard-access")]
+        if log_paths:
+            tailer = Tailer(db, log_paths, access.stopped)
+            workers.append(threading.Thread(target=tailer.run, daemon=True, name="cyberguard-logs"))
+        if start_telegram:
+            workers.append(threading.Thread(target=bot.run, daemon=True, name="cyberguard-telegram"))
+        for worker in workers:
+            worker.start()
+        try:
+            yield
+        finally:
+            access.stop()
+            for worker in workers:
+                worker.join(timeout=6)
+
+    app = FastAPI(title="CyberGuard Enterprise", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.include_router(soc_router)
+    app.include_router(remediation_router)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        return JSONResponse({"detail": "Request validation failed", "fields": [
+            {"location": error["loc"], "type": error["type"]} for error in exc.errors()
+        ]}, status_code=422)
+
+    @app.exception_handler(sqlite3.OperationalError)
+    async def database_error(request, exc):
+        logging.getLogger(__name__).error("CyberGuard database operation failed")
+        return JSONResponse({"detail": "Database temporarily unavailable"}, status_code=503)
+
+    @app.middleware("http")
+    async def access_policy(request: Request, call_next):
+        ip = client_ip(request, proxies)
+        request.state.client_ip = ip
+        if not await run_in_threadpool(app.state.access.allowed, ip):
+            if denial_limit.allow(ip):
+                await run_in_threadpool(_deny_event, db, ip)
+            return JSONResponse({"detail": "Access denied"}, status_code=403)
+        if request.method in {"POST", "PUT", "PATCH"}:
+            total = 0
+            chunks = []
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > 2_000_000:
+                    return JSONResponse({"detail": "Request body exceeds 2 MB"}, status_code=413)
+                chunks.append(chunk)
+            request._body = b"".join(chunks)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+        return response
+
+    @app.get("/api/system/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.post("/api/auth/login")
+    def login(payload: LoginInput, request: Request):
+        ip = request.state.client_ip
+        if not app.state.auth.limit.allow(ip):
+            raise HTTPException(429, "Too many login attempts")
+        result = app.state.auth.login(payload.username, payload.password, ip)
+        if not result:
+            raise HTTPException(401, "Invalid credentials")
+        return result
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request, user: Admin):
+        app.state.auth.logout(request.state.token, user["username"], request.state.client_ip)
+        return {"ok": True}
+
+    @app.get("/api/auth/me")
+    def me(user: Admin):
+        return user
+
+    @app.get("/api/access/config")
+    def access_config(user: Admin):
+        return app.state.access.current()
+
+    @app.put("/api/access/config")
+    def update_access(payload: AccessInput, request: Request, user: Admin):
+        try:
+            policy = Access.policy(payload.lockdown_enabled, payload.whitelist_ip, payload.backup_ip,
+                                   payload.enforce_kernel)
+            return app.state.access.set(policy, user["username"], request.state.client_ip)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except (RuntimeError, OSError) as exc:
+            raise HTTPException(503, "Firewall update failed") from exc
+
+    @app.post("/api/access/confirm")
+    def confirm(payload: Confirmation, request: Request, user: Admin):
+        try:
+            return app.state.access.confirm(payload.updated_at, user["username"], request.state.client_ip)
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/access/rollback")
+    def rollback(request: Request, user: Admin):
+        try:
+            result = app.state.access.rollback(user["username"], request.state.client_ip)
+        except (RuntimeError, OSError) as exc:
+            raise HTTPException(503, "Firewall rollback failed") from exc
+        if result is None:
+            raise HTTPException(409, "No pending change")
+        return result
+
+    app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="dashboard")
+    return app
+
+
+app = create_app(log_paths=tuple(filter(None, os.getenv("CYBERGUARD_LOG_PATHS", "").split(os.pathsep))))

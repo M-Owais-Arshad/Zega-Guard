@@ -1,0 +1,32 @@
+[Unit]
+Description=CyberGuard Enterprise
+After=network.target
+
+[Service]
+Type=simple
+User=cyberguard
+Group=cyberguard
+WorkingDirectory=/opt/cyberguard
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=CYBERGUARD_DB=/opt/cyberguard/data/cyberguard.db
+Environment=CYBERGUARD_ENFORCE=0
+EnvironmentFile=-/etc/cyberguard/cyberguard.env
+ExecStart=/opt/cyberguard/.venv/bin/python /opt/cyberguard/run.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=45
+MemoryMax=128M
+MemoryHigh=80M
+CPUQuota=15%
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths=/opt/cyberguard/data
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

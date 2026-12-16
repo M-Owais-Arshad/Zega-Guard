@@ -1,0 +1,152 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from backend.database import Database, ROOT
+from backend.firewall import Firewall
+from backend.telegram_bot import TelegramBot
+from backend.zero_trust import Access
+
+from test_core import AppCase
+
+
+TOKEN = "123456:sample-token_value-for-tests"
+
+
+class RecoveryApiTest(AppCase):
+    def test_bot_validation_masking_silent_ignore_and_recovery(self):
+        headers = self.sign_in()
+        config = {"enabled": True, "token": TOKEN, "admin_chat_id": "12345",
+                  "bot_username": "recovery", "password": "sample-recovery-password"}
+        response = self.client.put("/api/telegram/config", headers=headers, json=config)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["bot_token_masked"], "***ests")
+        self.assertNotIn(config["password"], response.text)
+        self.assertNotIn(TOKEN, response.text)
+        self.assertTrue(self.client.post("/api/telegram/test", headers=headers).json()["ok"])
+        bot = self.app.state.bot
+        private = bot.config()
+
+        def message(chat_id, text, kind="private", delay=0):
+            return {"message": {"chat": {"type": kind, "id": chat_id}, "text": text,
+                                "date": int(time.time()) - delay}}
+
+        before = list(self.transport_calls)
+        for command in ("/start", "/login recovery sample-recovery-password", "/unlock"):
+            self.assertIsNone(bot.handle(message(5050, command), private))
+        self.assertIsNone(bot.handle(message(12345, "/unlock", kind="group"), private))
+        self.assertIsNone(bot.handle(message(12345, "/unlock", delay=180), private))
+        self.assertEqual(before, self.transport_calls)
+        self.assertEqual(bot.handle(message(12345, "/unlock"), private), "Sign in to use recovery commands.")
+        self.assertEqual(bot.handle(message(12345, "/login recovery sample-recovery-password"), private),
+                         "Recovery session active.")
+        self.assertIn("198.51.100.8", bot.handle(message(12345, "/allow 198.51.100.8"), private))
+        self.assertTrue(self.app.state.access.current()["lockdown_enabled"])
+        self.assertIsNotNone(self.app.state.access.current()["pending_confirm_until"])
+        self.assertIn("off", bot.handle(message(12345, "/unlock"), private))
+        self.assertFalse(self.app.state.access.current()["lockdown_enabled"])
+        self.assertEqual(bot.handle(message(12345, "/logout"), private), "Recovery session closed.")
+        self.assertEqual(bot.handle(message(12345, "/status"), private), "Sign in to use recovery commands.")
+
+    def test_kernel_enforcement_rejected_when_disabled(self):
+        headers = self.sign_in()
+        response = self.client.put("/api/access/config", headers=headers,
+                                   json={"lockdown_enabled": True, "whitelist_ip": "198.51.100.8", "enforce_kernel": True})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(self.app.state.access.current()["lockdown_enabled"], 0)
+
+    def test_outbound_poller_advances_offset_without_reply_to_non_admin(self):
+        headers = self.sign_in()
+        reply = self.client.put("/api/telegram/config", headers=headers, json={
+            "enabled": True, "token": TOKEN, "admin_chat_id": "12345", "bot_username": "recovery",
+            "password": "sample-recovery-password",
+        })
+        self.assertEqual(reply.status_code, 200)
+        stop = threading.Event()
+        offsets = []
+
+        def transport(token, method, payload, *, timeout):
+            self.assertEqual(method, "getUpdates")
+            self.assertEqual(payload["timeout"], 25)
+            offsets.append(payload["offset"])
+            if len(offsets) == 2:
+                stop.set()
+                return []
+            return [{"update_id": 42, "message": {"chat": {"type": "private", "id": 678},
+                                                "text": "/start", "date": int(time.time())}}]
+
+        TelegramBot(self.app.state.db, self.app.state.access, stop, transport=transport).run()
+        self.assertEqual(offsets, [0, 43])
+
+
+class FirewallTest(unittest.TestCase):
+    def test_changes_only_marked_chains_and_scoped_port_jump(self):
+        batches = []
+
+        def run(command, data=None):
+            if data:
+                batches.append((command, data))
+            return "-P INPUT ACCEPT\n-A INPUT -p tcp --dport 22 -j ACCEPT\n"
+
+        firewall = Firewall(enabled=True, ports=[2098], runner=run)
+        firewall.apply(Access.policy(True, "198.51.100.8", "2001:db8::9", True))
+        self.assertEqual(len(batches), 2)
+        self.assertIn("--noflush", batches[0][0])
+        self.assertIn("--dports 2098", batches[0][1])
+        self.assertIn("-s 198.51.100.8", batches[0][1])
+        self.assertIn("-s 2001:db8::9", batches[1][1])
+        self.assertNotIn("--dport 22", "\n".join(data for _, data in batches))
+        self.assertNotIn("-F INPUT", "\n".join(data for _, data in batches))
+
+    def test_refuses_foreign_chain_and_compensates_second_family_failure(self):
+        commands = []
+
+        def unmanaged(command, data=None):
+            commands.append(command)
+            return "-N CYBERGUARD_LOCK\n-A CYBERGUARD_LOCK -j ACCEPT\n"
+
+        firewall = Firewall(enabled=True, runner=unmanaged)
+        with self.assertRaises(RuntimeError):
+            firewall.apply(Access.policy(True, "198.51.100.8", enforce=True))
+        self.assertTrue(all("-S" in command for command in commands))
+        applied = []
+
+        def failed_second(command, data=None):
+            if command[0] == "ip6tables-restore":
+                raise RuntimeError("IPv6 failure")
+            if data:
+                applied.append(data)
+            if command[0] == "iptables" and applied:
+                return ("-N CYBERGUARD_LOCK\n-A INPUT -p tcp -m multiport --dports 2098 -m comment "
+                        "--comment cyberguard-managed -j CYBERGUARD_LOCK\n")
+            return "-P INPUT ACCEPT\n"
+
+        firewall = Firewall(enabled=True, runner=failed_second)
+        with self.assertRaises(RuntimeError):
+            firewall.apply(Access.policy(True, "198.51.100.8", enforce=True))
+        self.assertEqual(len(applied), 2)
+        self.assertIn("-X CYBERGUARD_LOCK", applied[1])
+
+
+class ConsoleTest(unittest.TestCase):
+    def test_cli_status_allow_unlock_and_audit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "console.db")
+            db.initialize()
+            env = {**os.environ, "CYBERGUARD_DB": str(db.path), "CYBERGUARD_ENFORCE": "0"}
+
+            def run(*args):
+                return json.loads(subprocess.run([sys.executable, str(ROOT / "bin/cyberguard-cli"), *args],
+                                                 capture_output=True, text=True, check=True, env=env).stdout)
+
+            self.assertFalse(run("status")["lockdown_enabled"])
+            self.assertEqual(run("allow", "2001:db8::13")["whitelist_ip"], "2001:db8::13")
+            self.assertFalse(run("unlock")["lockdown_enabled"])
+            with db.connect() as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM audit_logs WHERE actor='console'").fetchone()[0], 2)

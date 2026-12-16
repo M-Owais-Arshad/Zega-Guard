@@ -1,0 +1,14 @@
+[Unit]
+Description=CyberGuard managed firewall policy socket
+
+[Socket]
+ListenStream=/run/cyberguard-firewall.sock
+Accept=yes
+SocketUser=root
+SocketGroup=cyberguard
+SocketMode=0660
+RemoveOnStop=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target

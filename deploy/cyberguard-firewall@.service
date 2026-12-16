@@ -1,0 +1,21 @@
+[Unit]
+Description=Apply a CyberGuard managed firewall policy
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/cyberguard
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/cyberguard/cyberguard.env
+ExecStart=/opt/cyberguard/.venv/bin/python -m backend.firewall
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=38
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_NET_ADMIN
+ReadWritePaths=/run
+InaccessiblePaths=/opt/cyberguard/data

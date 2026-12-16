@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zega Guard — Enterprise SOC</title>
+  <link rel="stylesheet" href="/assets/css/cyberguard.css">
+  <script type="module" src="/assets/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <main id="login" class="login">
+    <form id="login-form" class="panel login-card">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        </span>
+        <span class="brand-text">Zega Guard<small>Enterprise SOC</small></span>
+      </div>
+      <div class="login-head">
+        <h1>Sign in</h1>
+        <p class="section-sub">Zero-Trust Threat Triage &amp; AI Attack-Path Console</p>
+      </div>
+      <label>Username <input name="username" autocomplete="username" maxlength="64" placeholder="admin" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" placeholder="••••••••••••" required></label>
+      <p id="login-message" class="feedback" role="status"></p>
+      <button class="primary">Sign in</button>
+    </form>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        </span>
+        <span class="brand-text">Zega Guard<small>Enterprise SOC</small></span>
+      </div>
+      <nav aria-label="Dashboard">
+        <button data-view="overview" aria-current="page">Overview</button>
+        <button data-view="triage">Live Log Triage</button>
+        <button data-view="topology">Network Topology</button>
+        <button data-view="ai">AI Route Lab</button>
+        <button data-view="access">Zero-Trust &amp; Telegram</button>
+        <button data-view="audit">Playbooks &amp; Audit</button>
+      </nav>
+      <div class="account">
+        <div class="account-meta">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="account"></span>
+        </div>
+        <button id="logout">Sign out</button>
+      </div>
+    </aside>
+
+    <main id="content" tabindex="-1">
+      <p id="message" class="feedback" role="status" aria-live="polite"></p>
+
+      <section id="overview">
+        <header class="page-head">
+          <div>
+            <h1>Security overview</h1>
+            <p class="section-sub">Real-time incident posture, topology inventory, and Zero-Trust lockdown status.</p>
+          </div>
+          <button id="refresh-overview">Refresh</button>
+        </header>
+        <div id="metrics" class="metrics"></div>
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <h2>Recent incidents</h2>
+              <p class="panel-sub">Latest parsed SSH, web, and Zero-Trust telemetry events.</p>
+            </div>
+          </header>
+          <div id="recent" class="scroll"></div>
+        </article>
+      </section>
+
+      <section id="triage" hidden>
+        <header class="page-head">
+          <div>
+            <h1>Live log triage</h1>
+            <p class="section-sub">Ingest production SSH, Nginx, CSV, or JSON logs and manage incident response.</p>
+          </div>
+        </header>
+        <article class="panel">
+          <h2>Log ingestion</h2>
+          <form id="upload" class="form-grid">
+            <label class="span-2">Import log, CSV, or JSON <input name="file" type="file" accept=".log,.csv,.json" required></label>
+            <div class="form-actions">
+              <button class="primary">Import logs</button>
+            </div>
+          </form>
+        </article>
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <h2>Detected incidents</h2>
+              <p class="panel-sub">Filter by severity or status and review raw log evidence.</p>
+            </div>
+          </header>
+          <form id="filters" class="form-grid form-compact">
+            <label>Severity <select name="severity"><option value="">All</option><option>High Risk</option><option>Suspicious</option><option>Normal</option></select></label>
+            <label>Status <select name="status"><option value="">All</option><option>New</option><option>Investigating</option><option>Resolved</option></select></label>
+            <div class="form-actions inline-end">
+              <button>Apply filters</button>
+            </div>
+          </form>
+          <div id="incidents" class="scroll"></div>
+          <div id="incident-pages" class="actions"></div>
+        </article>
+      </section>
+
+      <section id="topology" hidden>
+        <header class="page-head">
+          <div>
+            <h1>Network topology</h1>
+            <p class="section-sub">Manage enterprise hosts, CVSS scores, and directed lateral-movement links.</p>
+          </div>
+          <button id="reset-topology">Reset topology</button>
+        </header>
+        <article class="panel graph"><img id="topology-image" alt="Current network topology"></article>
+        <div class="columns">
+          <article class="panel">
+            <h2>Hosts</h2>
+            <form id="host-form" class="form-grid">
+              <input name="record_id" type="hidden">
+              <label>Name <input name="name" maxlength="80" required></label>
+              <label>IP address <input name="ip" maxlength="64" required></label>
+              <label>Role <input name="role" maxlength="60" required></label>
+              <label>CVSS <input name="cvss_score" type="number" min="0" max="10" step="0.1" value="5" required></label>
+              <label>X <input name="x" type="number" min="30" max="2000" value="100" required></label>
+              <label>Y <input name="y" type="number" min="30" max="2000" value="100" required></label>
+              <label class="check span-full"><input name="is_isolated" type="checkbox"> Isolated (excluded from AI attack paths)</label>
+              <div class="form-actions">
+                <button class="primary" id="host-save">Add host</button>
+                <button type="reset">Clear</button>
+              </div>
+            </form>
+            <div id="hosts" class="scroll"></div>
+          </article>
+          <article class="panel">
+            <h2>Directed links</h2>
+            <form id="link-form" class="form-grid">
+              <input name="record_id" type="hidden">
+              <label>Source <select name="source_host" required></select></label>
+              <label>Target <select name="target_host" required></select></label>
+              <label>Port <input name="port" type="number" min="1" max="65535" value="443" required></label>
+              <label>Protocol <select name="protocol"><option>TCP</option><option>UDP</option></select></label>
+              <label>Friction <input name="friction" type="number" min="0" max="1000" value="1" required></label>
+              <label class="check span-full"><input name="is_blocked" type="checkbox"> Blocked (severed link)</label>
+              <div class="form-actions">
+                <button class="primary" id="link-save">Add link</button>
+                <button type="reset">Clear</button>
+              </div>
+            </form>
+            <div id="links" class="scroll"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="ai" hidden>
+        <header class="page-head">
+          <div>
+            <h1>AI route lab</h1>
+            <p class="section-sub">Compare BFS, DFS, UCS, and A* attack paths and evaluate single-cut containment options.</p>
+          </div>
+        </header>
+        <article class="panel">
+          <form id="search-form" class="form-grid">
+            <label>Entry host <select name="start_host" required></select></label>
+            <label>Goal host <select name="goal_host" required></select></label>
+            <label>Algorithm <select name="algorithm"><option value="bfs">BFS</option><option value="dfs">DFS</option><option value="ucs">UCS</option><option value="astar">A*</option></select></label>
+            <label>Blast radius <input name="radius" type="number" min="0" max="10" value="2" required></label>
+            <div class="form-actions">
+              <button class="primary" value="search">Run search</button>
+              <button value="compare">Compare algorithms</button>
+              <button value="containment">Compare containment</button>
+            </div>
+          </form>
+        </article>
+        <div id="analysis"></div>
+      </section>
+
+      <section id="access" hidden>
+        <header class="page-head">
+          <div>
+            <h1>Zero-Trust &amp; Telegram</h1>
+            <p class="section-sub">Single-IP lockdown with 60s Dead-Man's Switch and silent admin-only Telegram recovery.</p>
+          </div>
+        </header>
+        <div class="columns">
+          <article class="panel">
+            <h2>Access policy</h2>
+            <form id="access-form" class="form-grid">
+              <label class="check span-full"><input type="checkbox" name="lockdown_enabled"> Enable lockdown</label>
+              <label>Primary IP <input name="whitelist_ip" maxlength="64" placeholder="e.g. 203.0.113.10"></label>
+              <label>Backup IP <input name="backup_ip" maxlength="64" placeholder="Optional failover IP"></label>
+              <label class="check span-full"><input type="checkbox" name="enforce_kernel"> Enforce with the Linux firewall</label>
+              <div class="form-actions">
+                <button class="primary">Save access policy</button>
+              </div>
+            </form>
+            <div id="pending" hidden>
+              <p id="countdown"></p>
+              <div class="actions"><button id="confirm-access" class="primary">Confirm access</button><button id="rollback-access">Roll back</button></div>
+            </div>
+          </article>
+          <article class="panel">
+            <h2>Telegram recovery</h2>
+            <form id="telegram-form" class="form-grid">
+              <label class="check span-full"><input type="checkbox" name="enabled"> Enable recovery bot</label>
+              <label class="span-full">Bot token <input type="password" name="token" autocomplete="off" maxlength="125"></label>
+              <label>Private admin Chat ID <input name="admin_chat_id" inputmode="numeric" maxlength="20"></label>
+              <label>Recovery username <input name="bot_username" maxlength="64"></label>
+              <label>Recovery password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
+              <label>Session minutes <input type="number" name="session_ttl_minutes" min="1" max="15" value="15" required></label>
+              <div class="form-actions">
+                <button class="primary">Save bot settings</button>
+                <button type="button" id="test-telegram">Test connection</button>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <section id="audit" hidden>
+        <header class="page-head">
+          <div>
+            <h1>Playbooks &amp; audit</h1>
+            <p class="section-sub">Export incident remediation reports and review the immutable security audit trail.</p>
+          </div>
+        </header>
+        <article class="panel">
+          <h2>Incident response</h2>
+          <p class="panel-sub">Set an incident’s status and generate remediation guidance from Live Log Triage. Exports include recent incidents and saved guidance.</p>
+          <div class="actions"><button data-export="json">Download JSON</button><button data-export="html">Download HTML</button></div>
+        </article>
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <h2>Audit log</h2>
+              <p class="panel-sub">Chronological record of authentication, topology, lockdown, and recovery events.</p>
+            </div>
+            <button id="refresh-audit">Refresh</button>
+          </header>
+          <div id="audit-events" class="scroll"></div>
+          <div id="audit-pages" class="actions"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="incident-dialog" class="panel">
+    <form id="incident-response">
+      <h2 id="incident-title">Incident details</h2>
+      <pre id="incident-raw"></pre>
+      <label>Status <select name="status"><option>New</option><option>Investigating</option><option>Resolved</option></select></label>
+      <label>Remediation guidance <select name="advisory"><option value="">None</option><option value="iptables">iptables</option><option value="ufw">UFW</option><option value="netsh">Windows Firewall</option><option value="aws">AWS security group</option></select></label>
+      <p id="guidance" class="feedback" role="status"></p>
+      <div class="actions"><button class="primary">Save response</button><button id="close-incident" type="button">Close</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

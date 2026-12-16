@@ -1,0 +1,10 @@
+.agents/
+.venv/
+__pycache__/
+*.py[cod]
+/data/
+*.db
+*.db-wal
+*.db-shm
+logs/
+.pytest_cache/

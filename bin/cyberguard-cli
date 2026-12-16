@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from backend.database import Database
+from backend.firewall import Firewall
+from backend.zero_trust import Access
+
+
+def configure_installed_cli():
+    if ROOT != Path("/opt/cyberguard"):
+        return
+    settings = Path("/etc/cyberguard/cyberguard.env")
+    if settings.is_file():
+        for line in settings.read_text(encoding="utf-8").splitlines():
+            name, _, value = line.partition("=")
+            if name in {"CYBERGUARD_DB", "CYBERGUARD_ENFORCE", "CYBERGUARD_PORTS", "CYBERGUARD_FIREWALL_SOCKET"}:
+                os.environ[name] = value.strip().strip('"').strip("'")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Manage CyberGuard from the provider console")
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("status")
+    sub.add_parser("unlock")
+    allow = sub.add_parser("allow")
+    allow.add_argument("ip")
+    args = parser.parse_args()
+    configure_installed_cli()
+    db = Database()
+    if not db.path.is_file():
+        parser.exit(1, "CyberGuard database does not exist. Initialize the service first.\n")
+    try:
+        direct = hasattr(os, "geteuid") and os.geteuid() == 0
+        socket_path = None if direct else os.getenv("CYBERGUARD_FIREWALL_SOCKET")
+        access = Access(db, Firewall(socket_path=socket_path))
+        if args.action == "status":
+            result = access.current()
+        elif args.action == "unlock":
+            result = access.set(access.policy(False), "console", "local", recovery=True, keep_kernel=True)
+        else:
+            result = access.set(access.policy(True, args.ip), "console", "local", recovery=True, keep_kernel=True)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+        parser.exit(1, f"{exc}\n")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
