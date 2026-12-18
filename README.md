@@ -9,6 +9,12 @@
 - **Silent Outbound Telegram Recovery:** Configured from the Web Dashboard with PBKDF2-hashed credentials; non-admin `chat_id`s are **silently ignored**.
 - **ZetaVPN Stealth Carbon UI:** Build-free Vanilla HTML/CSS/JS SPA (zero `npm`, zero external CDNs, `< 45 MB` idle RAM).
 
+## Quick Start (Linux VPS — One Command)
+```bash
+git clone https://github.com/M-Owais-Arshad/Zega-Guard.git && cd Zega-Guard && sudo bash install.sh
+```
+The installer automatically verifies OS/Python/RAM/ports, installs missing dependencies (`python3-venv`, `iptables`, `rsyslog`), configures `systemd` resource limits (`MemoryMax=128M`, `CPUQuota=15%`), bootstraps the initial admin, verifies health, and prints your live `http://<VPS_IP>:2098/` URL and credentials.
+
 ## Quick Start (Local)
 ```bash
 python -m venv .venv
