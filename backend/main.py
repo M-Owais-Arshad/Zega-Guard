@@ -50,6 +50,16 @@ def _deny_event(db, ip):
         )
 
 
+def _auth_incident(db, ip, username, event_type, severity):
+    uid = hashlib.sha256(f"auth:{event_type}:{ip}:{username}:{time.time_ns()}".encode()).hexdigest()
+    with db.connect(write=True) as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
+            "source_log,raw_line) VALUES (?,?,?,?,?,?,?,?)",
+            (uid, utcnow(), ip, "Zega Guard Panel", event_type, severity, "auth", f"username={username}"),
+        )
+
+
 def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_paths=(), telegram=telegram_call,
                start_telegram=True):
     db = Database(db_path)
@@ -76,8 +86,9 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         bot = TelegramBot(db, access, access.stopped, transport=telegram)
         application.state.bot = bot
         workers = [threading.Thread(target=access.watch, daemon=True, name="cyberguard-access")]
-        if log_paths:
-            tailer = Tailer(db, log_paths, access.stopped)
+        tailer = Tailer(db, log_paths, access.stopped) if log_paths else None
+        application.state.tailer = tailer
+        if tailer:
             workers.append(threading.Thread(target=tailer.run, daemon=True, name="cyberguard-logs"))
         if start_telegram:
             workers.append(threading.Thread(target=bot.run, daemon=True, name="cyberguard-telegram"))
@@ -140,9 +151,11 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     def login(payload: LoginInput, request: Request):
         ip = request.state.client_ip
         if not app.state.auth.limit.allow(ip):
+            _auth_incident(db, ip, payload.username, "Panel Login Brute Force", "High Risk")
             raise HTTPException(429, "Too many login attempts")
         result = app.state.auth.login(payload.username, payload.password, ip)
         if not result:
+            _auth_incident(db, ip, payload.username, "Panel Login Failure", "Suspicious")
             raise HTTPException(401, "Invalid credentials")
         return result
 

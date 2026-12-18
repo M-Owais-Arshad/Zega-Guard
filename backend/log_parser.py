@@ -158,6 +158,19 @@ class Tailer:
             except OSError:
                 continue
 
+    def status(self):
+        items = []
+        for path in self.paths:
+            if not path.exists():
+                state = "Not found"
+            elif not os.access(path, os.R_OK):
+                state = "No permission"
+            else:
+                state = "Active"
+            offset = self.positions.get(path, (None, 0, False))[1]
+            items.append({"path": str(path), "state": state, "bytes_read": offset})
+        return items
+
     def run(self):
         while not self.stop.is_set():
             try:

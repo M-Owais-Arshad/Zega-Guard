@@ -1,5 +1,6 @@
 import argparse
 import getpass
+import os
 import sys
 
 from backend.auth import Auth
@@ -18,8 +19,9 @@ def bootstrap_admin(db, username):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run CyberGuard Enterprise")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser = argparse.ArgumentParser(description="Run Zega Guard Enterprise")
+    parser.add_argument("--host", default=os.getenv("CYBERGUARD_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.getenv("CYBERGUARD_PORT", "2098")))
     parser.add_argument("--bootstrap-admin", metavar="USERNAME", help="Create the first admin and exit")
     args = parser.parse_args()
     if args.bootstrap_admin:
@@ -31,7 +33,7 @@ def main():
         return
     import uvicorn
 
-    uvicorn.run("backend.main:app", host=args.host, port=2098, workers=1, proxy_headers=False, access_log=False,
+    uvicorn.run("backend.main:app", host=args.host, port=args.port, workers=1, proxy_headers=False, access_log=False,
                 http="h11", ws="none", loop="asyncio", lifespan="on")
 
 

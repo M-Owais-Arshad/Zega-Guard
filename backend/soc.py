@@ -80,8 +80,10 @@ def overview(request: Request, user: Admin):
         hosts = conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0]
         links = conn.execute("SELECT COUNT(*) FROM links").fetchone()[0]
         last = _rows(conn, "SELECT id,timestamp,event_type,source_ip,severity,status FROM incidents ORDER BY id DESC LIMIT 8")
+    tailer = getattr(request.app.state, "tailer", None)
     return {"incidents": incidents, "hosts": hosts, "links": links, "recent": last,
-            "access": request.app.state.access.current()}
+            "access": request.app.state.access.current(),
+            "monitored_logs": tailer.status() if tailer else []}
 
 
 @router.get("/incidents")

@@ -25,6 +25,7 @@ fi
 if ! id cyberguard >/dev/null 2>&1; then
   useradd --system --user-group --home-dir "$target" --shell /usr/sbin/nologin cyberguard
 fi
+usermod -aG adm cyberguard 2>/dev/null || true
 install -d -m 0755 "$target" "$target/backend" "$target/brain" "$target/frontend/assets/css" \
   "$target/frontend/assets/js" "$target/bin"
 install -d -o cyberguard -g cyberguard -m 0700 "$target/data"
@@ -43,11 +44,15 @@ install -m 0644 "$source_dir/deploy/cyberguard-firewall.socket" \
 if [[ ! -e /etc/cyberguard/cyberguard.env ]]; then
   install -o root -g cyberguard -m 0640 /dev/null /etc/cyberguard/cyberguard.env
   cat > /etc/cyberguard/cyberguard.env <<'ENV'
+CYBERGUARD_HOST=0.0.0.0
+CYBERGUARD_PORT=2098
 CYBERGUARD_ENFORCE=0
 CYBERGUARD_PORTS=2098
 CYBERGUARD_FIREWALL_SOCKET=/run/cyberguard-firewall.sock
-CYBERGUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log
+CYBERGUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log
 ENV
+elif ! grep -q '^CYBERGUARD_HOST=' /etc/cyberguard/cyberguard.env; then
+  printf '\nCYBERGUARD_HOST=0.0.0.0\nCYBERGUARD_PORT=2098\n' >> /etc/cyberguard/cyberguard.env
 fi
 
 if [[ ! -x "$target/.venv/bin/python" ]]; then
@@ -57,7 +62,12 @@ fi
 if [[ ! -e /usr/local/bin/cyberguard-cli && ! -L /usr/local/bin/cyberguard-cli ]]; then
   ln -s "$target/bin/cyberguard-cli" /usr/local/bin/cyberguard-cli
 fi
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+  ufw allow 2098/tcp >/dev/null 2>&1 || true
+fi
 systemctl daemon-reload
 systemctl enable --now cyberguard.service
-printf '%s\n' 'CyberGuard listens on 127.0.0.1:2098.' \
-  'Create the first administrator with sudo -u cyberguard /opt/cyberguard/.venv/bin/python /opt/cyberguard/run.py --bootstrap-admin admin.'
+systemctl restart cyberguard.service
+vps_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+printf 'Zega Guard portal is live at http://%s:2098/\n' "${vps_ip:-YOUR_VPS_IP}"
+printf '%s\n' 'Create the first administrator with: sudo -u cyberguard /opt/cyberguard/.venv/bin/python /opt/cyberguard/run.py --bootstrap-admin admin'

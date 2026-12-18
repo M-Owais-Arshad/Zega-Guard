@@ -6,6 +6,7 @@ After=network.target
 Type=simple
 User=cyberguard
 Group=cyberguard
+SupplementaryGroups=adm
 WorkingDirectory=/opt/cyberguard
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=CYBERGUARD_DB=/opt/cyberguard/data/cyberguard.db

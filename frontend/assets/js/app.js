@@ -84,7 +84,9 @@ function statusBadge(value) {
     Investigating: "badge warning",
     Resolved: "badge normal",
     Active: "badge normal",
-    Blocked: "badge risk"
+    Blocked: "badge risk",
+    "No permission": "badge risk",
+    "Not found": "badge warning"
   };
   return element("span", value, map[value] || "badge info");
 }
@@ -141,6 +143,12 @@ async function overview() {
     ["Time", "Event", "Source", "Severity", "Status"],
     result.recent.map(row => [date(row.timestamp), row.event_type, row.source_ip, severity(row.severity), statusBadge(row.status)]),
     ["mono", "nowrap", "mono", "nowrap", "nowrap"]
+  );
+  table(
+    $("log-monitors"),
+    ["Log file", "Status", "Offset (bytes)"],
+    (result.monitored_logs || []).map(item => [item.path, statusBadge(item.state), item.bytes_read]),
+    ["mono", "nowrap", "mono"]
   );
 }
 
