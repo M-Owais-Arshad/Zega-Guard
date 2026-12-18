@@ -124,20 +124,63 @@ function pages(container, size, offset, change) {
   $(container).replaceChildren(previous, next);
 }
 
+function severityBar(counts) {
+  const high = counts["High Risk"] || 0;
+  const susp = counts.Suspicious || 0;
+  const norm = counts.Normal || 0;
+  const total = high + susp + norm;
+  const panel = $("severity-chart");
+  panel.hidden = total === 0;
+  if (!total) return;
+
+  const head = element("div", undefined, "sev-bar-head");
+  head.append(
+    element("strong", "Threat severity distribution"),
+    element("span", `${total} total · ${high} High Risk · ${susp} Suspicious · ${norm} Normal`)
+  );
+  const track = element("div", undefined, "sev-track");
+  for (const [count, cls] of [[high, "sev-seg-risk"], [susp, "sev-seg-warn"], [norm, "sev-seg-norm"]]) {
+    if (!count) continue;
+    const seg = element("div", undefined, cls);
+    seg.style.width = `${(count / total) * 100}%`;
+    track.append(seg);
+  }
+  panel.replaceChildren(head, track);
+}
+
+function effortCell(cost, maxCost) {
+  const wrap = element("div", undefined, "effort-cell");
+  wrap.append(element("span", cost, "mono"));
+  const track = element("div", undefined, "effort-track");
+  const fill = element("div", undefined, "effort-fill");
+  fill.style.width = `${maxCost > 0 ? Math.max(8, Math.round((cost / maxCost) * 100)) : 8}%`;
+  track.append(fill);
+  wrap.append(track);
+  return wrap;
+}
+
 async function overview() {
   const result = await api("/overview");
+  const lockdownOn = Boolean(result.access.lockdown_enabled);
+  const topPill = $("topbar-lockdown");
+  if (topPill) {
+    topPill.textContent = lockdownOn ? "Lockdown: Active" : "Lockdown: Off";
+    topPill.className = lockdownOn ? "badge risk" : "badge neutral";
+  }
+
   const metrics = [
     ["High risk", result.incidents["High Risk"] || 0, "metric-risk"],
     ["Suspicious", result.incidents.Suspicious || 0, "metric-warn"],
     ["Normal", result.incidents.Normal || 0, "metric-normal"],
     ["Topology hosts", result.hosts, "metric-info"],
-    ["Lockdown", result.access.lockdown_enabled ? "Enabled" : "Off", result.access.lockdown_enabled ? "metric-lockdown" : ""]
+    ["Lockdown", lockdownOn ? "Enabled" : "Off", lockdownOn ? "metric-lockdown" : ""]
   ];
   $("metrics").replaceChildren(...metrics.map(([label, value, accent]) => {
     const card = element("div", undefined, `panel metric ${accent}`.trim());
     card.append(element("small", label), element("strong", value));
     return card;
   }));
+  severityBar(result.incidents);
   table(
     $("recent"),
     ["Time", "Event", "Source", "Severity", "Status"],
@@ -161,14 +204,29 @@ async function triage() {
     ["Time", "Event", "Source", "Severity", "Status", "Response"],
     rows.map(row => [
       date(row.timestamp), row.event_type, row.source_ip, severity(row.severity), statusBadge(row.status),
-      button("Review", () => {
-        state.incident = row.id;
-        $("incident-title").textContent = row.event_type;
-        $("incident-raw").textContent = row.raw_line || "No raw log line available.";
-        populate($("incident-response"), { status: row.status, advisory: "" });
-        feedback("", false, $("guidance"));
-        $("incident-dialog").showModal();
-      })
+      actions(
+        button("Review", () => {
+          state.incident = row.id;
+          $("incident-title").textContent = row.event_type;
+          $("incident-raw").textContent = row.raw_line || "No raw log line available.";
+          populate($("incident-response"), { status: row.status, advisory: "" });
+          feedback("", false, $("guidance"));
+          $("incident-dialog").showModal();
+        }),
+        button("Resolve", async () => {
+          await api(`/incidents/${row.id}/respond`, { method: "POST", data: { status: "Resolved" } });
+          await triage();
+          feedback(`Incident #${row.id} marked Resolved.`);
+        }),
+        button("Block Rule", async () => {
+          const res = await api(`/incidents/${row.id}/respond`, {
+            method: "POST",
+            data: { status: "Investigating", advisory: "ufw" }
+          });
+          await triage();
+          feedback(res.guidance || `UFW block rule saved for ${row.source_ip}.`);
+        })
+      )
     ]),
     ["mono", "nowrap", "mono", "nowrap", "nowrap", "nowrap"]
   );
@@ -234,28 +292,56 @@ function renderAnalysis(result) {
   const panel = element("article", undefined, "panel");
   const data = element("div", undefined, "scroll");
   if (result.results) {
+    panel.append(element("h2", "Search results"));
+    if (result.formulation) {
+      const f = result.formulation;
+      const specGrid = element("div", undefined, "formulation-grid");
+      for (const [label, val] of [
+        ["Initial state", f.initial_state],
+        ["Goal state", f.goal_state],
+        ["State space", `${f.state_space_size} active hosts · ${f.active_transitions} links`],
+        ["Cost model", f.cost_model],
+        ["Admissible heuristic", f.heuristic]
+      ]) {
+        const tile = element("div", undefined, "spec-tile");
+        tile.append(element("small", label), element("span", val));
+        specGrid.append(tile);
+      }
+      panel.append(specGrid);
+    }
     const image = element("img");
     image.alt = "Network topology with selected route highlighted";
     const graphPanel = element("div", undefined, "graph route-graph");
     graphPanel.append(image);
     graph(image, result.svg);
-    panel.append(element("h2", "Search results"), graphPanel, data);
+    panel.append(graphPanel, data);
+    const maxEffort = Math.max(0, ...result.results.map(item => Number(item.total_cost) || 0));
     table(
       data,
       ["Algorithm", "Route", "Hops", "Effort", "Visited", "Time (ms)"],
       result.results.map(item => [
-        item.algorithm === "astar" ? "A*" : item.algorithm.toUpperCase(),
-        item.found ? item.path.join(" → ") : "Unreachable", item.hops, item.total_cost,
+        element("span", item.algorithm === "astar" ? "A*" : item.algorithm.toUpperCase(), "badge info"),
+        item.found ? item.path.join(" → ") : "Unreachable", item.hops, effortCell(item.total_cost, maxEffort),
         item.nodes_expanded, item.execution_time_ms
       ]),
-      ["nowrap", "cell-wrap", "mono", "mono", "mono", "mono"]
+      ["nowrap", "cell-wrap", "mono", "nowrap", "mono", "mono"]
     );
     const blastStrip = element("div", undefined, "blast-strip");
     blastStrip.append(element("strong", "Blast radius:"));
     for (const [host, hops] of Object.entries(result.blast_radius)) {
       blastStrip.append(element("span", `${host} (${hops})`, "badge info"));
     }
-    panel.append(blastStrip);
+    const traceList = element("div", undefined, "trace-list");
+    for (const item of result.results) {
+      const row = element("div", undefined, "trace-row");
+      const name = item.algorithm === "astar" ? "A*" : item.algorithm.toUpperCase();
+      row.append(
+        element("span", `${name} Traversal`, "badge neutral"),
+        element("span", (item.traversal_order || []).join(" → "), "mono")
+      );
+      traceList.append(row);
+    }
+    panel.append(blastStrip, traceList);
   } else {
     panel.append(element("h2", "Containment options"), element("p", `Baseline effort: ${result.baseline_cost ?? "unreachable"}`), data);
     table(
@@ -381,6 +467,37 @@ listen($("upload"), "submit", async () => {
   state.incidentOffset = 0;
   await triage();
   feedback(`Imported ${result.inserted}. Skipped ${result.skipped}. Duplicates ${result.duplicates}.`);
+});
+for (const sampleBtn of document.querySelectorAll("[data-sample]")) {
+  listen(sampleBtn, "click", async () => {
+    const name = sampleBtn.dataset.sample;
+    const result = await api(`/logs/sample/${encodeURIComponent(name)}`, { method: "POST" });
+    state.incidentOffset = 0;
+    await triage();
+    feedback(`Sample ${name}: imported ${result.inserted}, duplicates ${result.duplicates}.`);
+  });
+}
+listen($("ai-auto-triage"), "click", async () => {
+  const result = await api("/ai/auto-triage", { method: "POST" });
+  const container = $("triage-trace");
+  if (!result.processed) {
+    container.replaceChildren();
+    feedback("No 'New' incidents to auto-triage.");
+    return;
+  }
+  const traceBox = element("div", undefined, "scroll");
+  table(
+    traceBox,
+    ["ID", "Event", "Severity", "Entry Node", "A* Cost", "Blast (2h)", "New Status", "Action"],
+    result.traces.map(t => [
+      `#${t.id}`, t.event_type, severity(t.severity), t.start_host,
+      t.astar_cost, t.blast_2hops, statusBadge(t.new_status), t.action
+    ]),
+    ["mono", "nowrap", "nowrap", "nowrap", "mono", "mono", "nowrap", "nowrap"]
+  );
+  container.replaceChildren(traceBox);
+  await triage();
+  feedback(`Autonomous AI Agent triaged ${result.processed} incident(s) using A* & BFS.`);
 });
 listen($("incident-response"), "submit", async () => {
   const data = fields($("incident-response"));

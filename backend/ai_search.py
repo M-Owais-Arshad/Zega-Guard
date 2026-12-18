@@ -82,6 +82,17 @@ class SearchProblem:
                 "hops": len(path) - 1 if path else None, "nodes_expanded": len(order), "traversal_order": order,
                 "execution_time_ms": round((perf_counter() - since) * 1_000, 4)}
 
+    def describe(self, start, goal):
+        edge_count = sum(len(edges) for edges in self.edges.values())
+        return {
+            "initial_state": start,
+            "goal_state": goal,
+            "state_space_size": len(self.hosts),
+            "active_transitions": edge_count,
+            "cost_model": "CVSS-derived effort: max(1, round(11 - CVSS(target))) + link_friction",
+            "heuristic": f"Admissible lower bound: h(n) = min_hops(n, goal) * {self.minimum_cost}",
+        }
+
 
 def containment(hosts, links, start, goal):
     base = SearchProblem(hosts, links)

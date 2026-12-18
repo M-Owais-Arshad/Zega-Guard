@@ -9,6 +9,7 @@
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
+
   <main id="login" class="login">
     <form id="login-form" class="panel login-card">
       <div class="brand">
@@ -16,6 +17,7 @@
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
         </span>
         <span class="brand-text">Zega Guard<small>Enterprise SOC</small></span>
+        <span class="version-pill">v2.0</span>
       </div>
       <div class="login-head">
         <h1>Sign in</h1>
@@ -24,7 +26,7 @@
       <label>Username <input name="username" autocomplete="username" maxlength="64" placeholder="admin" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" placeholder="••••••••••••" required></label>
       <p id="login-message" class="feedback" role="status"></p>
-      <button class="primary">Sign in</button>
+      <button class="primary btn-full">Sign in</button>
     </form>
   </main>
 
@@ -36,24 +38,60 @@
         </span>
         <span class="brand-text">Zega Guard<small>Enterprise SOC</small></span>
       </div>
+
       <nav aria-label="Dashboard">
-        <button data-view="overview" aria-current="page">Overview</button>
-        <button data-view="triage">Live Log Triage</button>
-        <button data-view="topology">Network Topology</button>
-        <button data-view="ai">AI Route Lab</button>
-        <button data-view="access">Zero-Trust &amp; Telegram</button>
-        <button data-view="audit">Playbooks &amp; Audit</button>
+        <span class="nav-group">Operations</span>
+        <button data-view="overview" aria-current="page">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Overview</span>
+        </button>
+        <button data-view="triage">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          <span>Live Log Triage</span>
+        </button>
+
+        <span class="nav-group">Intelligence</span>
+        <button data-view="topology">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><line x1="8.6" y1="7.5" x2="10.4" y2="15.4"/><line x1="15.4" y1="7.5" x2="13.6" y2="15.4"/><line x1="9" y1="6" x2="15" y2="6"/></svg>
+          <span>Network Topology</span>
+        </button>
+        <button data-view="ai">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          <span>AI Route Lab</span>
+        </button>
+
+        <span class="nav-group">Defense</span>
+        <button data-view="access">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Zero-Trust &amp; Telegram</span>
+        </button>
+        <button data-view="audit">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>Playbooks &amp; Audit</span>
+        </button>
       </nav>
+
       <div class="account">
         <div class="account-meta">
           <span class="status-dot" aria-hidden="true"></span>
-          <span id="account"></span>
+          <div class="account-info">
+            <span id="account"></span>
+            <small>Administrator</small>
+          </div>
         </div>
         <button id="logout">Sign out</button>
       </div>
     </aside>
 
     <main id="content" tabindex="-1">
+      <div class="topbar">
+        <div class="topbar-pills">
+          <span class="sys-pill"><span class="dot-live" aria-hidden="true"></span>SOC ENGINE ONLINE</span>
+          <span class="sys-pill mono">PORT 2098</span>
+        </div>
+        <span id="topbar-lockdown" class="badge neutral">Lockdown: Checking</span>
+      </div>
+
       <p id="message" class="feedback" role="status" aria-live="polite"></p>
 
       <section id="overview">
@@ -64,25 +102,30 @@
           </div>
           <button id="refresh-overview">Refresh</button>
         </header>
+
         <div id="metrics" class="metrics"></div>
-        <article class="panel">
-          <header class="panel-head">
-            <div>
-              <h2>Recent incidents</h2>
-              <p class="panel-sub">Latest parsed SSH, web, and Zero-Trust telemetry events.</p>
-            </div>
-          </header>
-          <div id="recent" class="scroll"></div>
-        </article>
-        <article class="panel">
-          <header class="panel-head">
-            <div>
-              <h2>Live server log monitors</h2>
-              <p class="panel-sub">Background incremental log files tailed every 5 seconds on the host.</p>
-            </div>
-          </header>
-          <div id="log-monitors" class="scroll"></div>
-        </article>
+        <div id="severity-chart" class="panel severity-panel" hidden></div>
+
+        <div class="overview-split">
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>Recent incidents</h2>
+                <p class="panel-sub">Latest parsed SSH, web, and Zero-Trust telemetry events.</p>
+              </div>
+            </header>
+            <div id="recent" class="scroll"></div>
+          </article>
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>Live server log monitors</h2>
+                <p class="panel-sub">Background incremental log files tailed every 5s.</p>
+              </div>
+            </header>
+            <div id="log-monitors" class="scroll"></div>
+          </article>
+        </div>
       </section>
 
       <section id="triage" hidden>
@@ -95,11 +138,17 @@
         <article class="panel">
           <h2>Log ingestion</h2>
           <form id="upload" class="form-grid">
-            <label class="span-2">Import log, CSV, or JSON <input name="file" type="file" accept=".log,.csv,.json" required></label>
+            <label class="span-2">Import log, CSV, or JSON <input class="dropzone" name="file" type="file" accept=".log,.csv,.json" required></label>
             <div class="form-actions">
               <button class="primary">Import logs</button>
             </div>
           </form>
+          <div class="sample-bar">
+            <small>Quick demo samples:</small>
+            <button type="button" data-sample="auth.log">Load SSH auth.log</button>
+            <button type="button" data-sample="nginx_access.log">Load Nginx attacks</button>
+            <button type="button" data-sample="firewall.csv">Load Firewall CSV</button>
+          </div>
         </article>
         <article class="panel">
           <header class="panel-head">
@@ -107,7 +156,9 @@
               <h2>Detected incidents</h2>
               <p class="panel-sub">Filter by severity or status and review raw log evidence.</p>
             </div>
+            <button type="button" class="primary" id="ai-auto-triage">AI Auto-Triage New</button>
           </header>
+          <div id="triage-trace"></div>
           <form id="filters" class="form-grid form-compact">
             <label>Severity <select name="severity"><option value="">All</option><option>High Risk</option><option>Suspicious</option><option>Normal</option></select></label>
             <label>Status <select name="status"><option value="">All</option><option>New</option><option>Investigating</option><option>Resolved</option></select></label>
@@ -140,7 +191,7 @@
               <label>CVSS <input name="cvss_score" type="number" min="0" max="10" step="0.1" value="5" required></label>
               <label>X <input name="x" type="number" min="30" max="2000" value="100" required></label>
               <label>Y <input name="y" type="number" min="30" max="2000" value="100" required></label>
-              <label class="check span-full"><input name="is_isolated" type="checkbox"> Isolated (excluded from AI attack paths)</label>
+              <label class="check span-full"><input type="checkbox" name="is_isolated"> <span>Isolated (excluded from AI attack paths)</span></label>
               <div class="form-actions">
                 <button class="primary" id="host-save">Add host</button>
                 <button type="reset">Clear</button>
@@ -157,7 +208,7 @@
               <label>Port <input name="port" type="number" min="1" max="65535" value="443" required></label>
               <label>Protocol <select name="protocol"><option>TCP</option><option>UDP</option></select></label>
               <label>Friction <input name="friction" type="number" min="0" max="1000" value="1" required></label>
-              <label class="check span-full"><input name="is_blocked" type="checkbox"> Blocked (severed link)</label>
+              <label class="check span-full"><input type="checkbox" name="is_blocked"> <span>Blocked (severed link)</span></label>
               <div class="form-actions">
                 <button class="primary" id="link-save">Add link</button>
                 <button type="reset">Clear</button>
@@ -202,10 +253,10 @@
           <article class="panel">
             <h2>Access policy</h2>
             <form id="access-form" class="form-grid">
-              <label class="check span-full"><input type="checkbox" name="lockdown_enabled"> Enable lockdown</label>
+              <label class="check span-full"><input type="checkbox" name="lockdown_enabled"> <span>Enable lockdown</span></label>
               <label>Primary IP <input name="whitelist_ip" maxlength="64" placeholder="e.g. 203.0.113.10"></label>
               <label>Backup IP <input name="backup_ip" maxlength="64" placeholder="Optional failover IP"></label>
-              <label class="check span-full"><input type="checkbox" name="enforce_kernel"> Enforce with the Linux firewall</label>
+              <label class="check span-full"><input type="checkbox" name="enforce_kernel"> <span>Enforce with the Linux firewall</span></label>
               <div class="form-actions">
                 <button class="primary">Save access policy</button>
               </div>
@@ -218,12 +269,12 @@
           <article class="panel">
             <h2>Telegram recovery</h2>
             <form id="telegram-form" class="form-grid">
-              <label class="check span-full"><input type="checkbox" name="enabled"> Enable recovery bot</label>
+              <label class="check span-full"><input type="checkbox" name="enabled"> <span>Enable recovery bot</span></label>
               <label class="span-full">Bot token <input type="password" name="token" autocomplete="off" maxlength="125"></label>
               <label>Private admin Chat ID <input name="admin_chat_id" inputmode="numeric" maxlength="20"></label>
               <label>Recovery username <input name="bot_username" maxlength="64"></label>
               <label>Recovery password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
-              <label>Session minutes <input type="number" name="session_ttl_minutes" min="1" max="15" value="15" required></label>
+              <label>Session minutes <input name="session_ttl_minutes" min="1" max="15" value="15" type="number" required></label>
               <div class="form-actions">
                 <button class="primary">Save bot settings</button>
                 <button type="button" id="test-telegram">Test connection</button>

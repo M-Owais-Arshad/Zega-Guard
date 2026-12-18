@@ -8,12 +8,13 @@ from pydantic import BaseModel, Field
 
 from .ai_search import SearchProblem, containment, render_svg
 from .auth import Admin
-from .database import audit, seed_topology, utcnow
+from .database import ROOT, audit, seed_topology, utcnow
 from .log_parser import Detector
 from .zero_trust import normalize_ip
 
 router = APIRouter(prefix="/api")
 ALGORITHMS = ("bfs", "dfs", "ucs", "astar")
+SAMPLES = {"auth.log": "log", "nginx_access.log": "log", "firewall.csv": "csv"}
 
 
 class Upload(BaseModel):
@@ -244,7 +245,8 @@ def _search(payload, algorithms, db):
               item["hops"] if item["found"] else -1, item["total_cost"] if item["found"] else -1,
               item["nodes_expanded"], item["execution_time_ms"]) for item in results),
         )
-    return {"results": results, "blast_radius": radius, "svg": render_svg(nodes, edges, results[0]["path"])}
+    return {"results": results, "blast_radius": radius, "svg": render_svg(nodes, edges, results[0]["path"]),
+            "formulation": problem.describe(payload.start_host, payload.goal_host)}
 
 
 @router.post("/ai/search")
@@ -265,3 +267,71 @@ def isolate_options(payload: RouteInput, request: Request, user: Admin):
         return containment(nodes, edges, payload.start_host, payload.goal_host)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/logs/sample/{name}")
+def ingest_sample(name: str, request: Request, user: Admin):
+    kind = SAMPLES.get(name)
+    if not kind:
+        raise HTTPException(404, "Sample log not found")
+    path = ROOT / "sample_logs" / name
+    if not path.is_file():
+        raise HTTPException(404, "Sample log file missing")
+    summary = Detector().ingest(request.app.state.db, name, path.read_text(encoding="utf-8"), kind)
+    with request.app.state.db.connect(write=True) as conn:
+        _audit(conn, request, user, "logs.sample_ingest", {"filename": name, **summary})
+    return summary
+
+
+@router.post("/ai/auto-triage")
+def auto_triage(request: Request, user: Admin):
+    db = request.app.state.db
+    with db.connect() as conn:
+        pending = _rows(conn, "SELECT * FROM incidents WHERE status='New' ORDER BY id DESC LIMIT 50")
+        nodes, edges = _topology(conn)
+    if not pending:
+        return {"processed": 0, "traces": []}
+
+    active_names = [row["name"] for row in nodes if not row["is_isolated"]]
+    ip_map = {row["ip"]: row["name"] for row in nodes if not row["is_isolated"]}
+    goal = "Core Database" if "Core Database" in active_names else (active_names[-1] if active_names else "")
+    problem = SearchProblem(nodes, edges) if active_names else None
+    traces = []
+
+    with db.connect(write=True) as conn:
+        for row in pending:
+            severity = row["severity"]
+            new_status = "Resolved" if severity == "Normal" else "Investigating"
+            start = ip_map.get(row["source_ip"], active_names[0] if active_names else "")
+            route_info = {"path": [], "total_cost": None}
+            blast_count = 0
+            if problem and start and goal:
+                route_info = problem.search(start, goal, "astar")
+                blast_count = sum(1 for hops in problem.distances(start).values() if hops <= 2)
+
+            action_note = "Logged & closed" if new_status == "Resolved" else "Flagged for investigation"
+            if severity == "High Risk":
+                try:
+                    ip = normalize_ip(row["source_ip"])
+                    cmd = f"sudo ufw deny proto tcp from {ip} to any port 2098"
+                    conn.execute(
+                        "INSERT INTO firewall_rules(target_ip,action,backend,command_text,created_at) VALUES (?,?,?,?,?)",
+                        (ip, "review", "ufw", cmd, utcnow()),
+                    )
+                    action_note = "Generated UFW block rule"
+                except ValueError:
+                    pass
+
+            conn.execute("UPDATE incidents SET status=? WHERE id=?", (new_status, row["id"]))
+            traces.append({
+                "id": row["id"],
+                "event_type": row["event_type"],
+                "severity": severity,
+                "start_host": start or "N/A",
+                "astar_cost": route_info["total_cost"] if route_info["total_cost"] is not None else "Unreachable",
+                "blast_2hops": blast_count,
+                "new_status": new_status,
+                "action": action_note,
+            })
+        _audit(conn, request, user, "ai.auto_triage", {"processed": len(traces)})
+    return {"processed": len(traces), "traces": traces}
