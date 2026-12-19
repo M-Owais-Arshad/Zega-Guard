@@ -215,9 +215,18 @@ with db.connect() as conn:
 }
 
 verify_and_print_summary() {
+  local active_host="$ZEGA_HOST"
+  local active_port="$ZEGA_PORT"
+  if [[ -r "$ENV_FILE" ]]; then
+    local env_host env_port
+    env_host=$(awk -F= '/^CYBERGUARD_HOST=/{print $2; exit}' "$ENV_FILE" | tr -d ' \r')
+    env_port=$(awk -F= '/^CYBERGUARD_PORT=/{print $2; exit}' "$ENV_FILE" | tr -d ' \r')
+    [[ -n "$env_host" ]] && active_host="$env_host"
+    [[ -n "$env_port" ]] && active_port="$env_port"
+  fi
   local check_host="127.0.0.1"
-  if [[ "$ZEGA_HOST" != "0.0.0.0" && "$ZEGA_HOST" != "::" ]]; then
-    check_host="$ZEGA_HOST"
+  if [[ "$active_host" != "0.0.0.0" && "$active_host" != "::" ]]; then
+    check_host="$active_host"
   fi
   local check_url_host="$check_host"
   if [[ "$check_url_host" == *:* ]]; then
@@ -225,7 +234,7 @@ verify_and_print_summary() {
   fi
   local healthy=0
   for _ in $(seq 1 15); do
-    if curl -fsS --max-time 2 "http://${check_url_host}:${ZEGA_PORT}/api/system/health" >/dev/null 2>&1; then
+    if curl -fsS --max-time 2 "http://${check_url_host}:${active_port}/api/system/health" >/dev/null 2>&1; then
       healthy=1
       break
     fi
@@ -234,11 +243,11 @@ verify_and_print_summary() {
 
   if [[ "$healthy" -ne 1 ]]; then
     journalctl -u cyberguard.service -n 30 --no-pager >&2 || true
-    die "Zega Guard health check failed on ${check_url_host}:${ZEGA_PORT}."
+    die "Zega Guard health check failed on ${check_url_host}:${active_port}."
   fi
 
-  local display_host="$ZEGA_HOST"
-  if [[ "$ZEGA_HOST" == "0.0.0.0" || "$ZEGA_HOST" == "::" ]]; then
+  local display_host="$active_host"
+  if [[ "$active_host" == "0.0.0.0" || "$active_host" == "::" ]]; then
     display_host=$(curl -fsS --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo "YOUR_VPS_IP")
   fi
   local display_url_host="$display_host"
@@ -249,8 +258,8 @@ verify_and_print_summary() {
   printf '\n============================================================\n'
   printf '  Zega Guard Enterprise SOC — Installation Complete!\n'
   printf '============================================================\n'
-  printf '  Portal URL : http://%s:%s/\n' "$display_url_host" "$ZEGA_PORT"
-  if [[ "$ZEGA_HOST" == "127.0.0.1" || "$ZEGA_HOST" == "::1" ]]; then
+  printf '  Portal URL : http://%s:%s/\n' "$display_url_host" "$active_port"
+  if [[ "$active_host" == "127.0.0.1" || "$active_host" == "::1" ]]; then
     printf '  Note       : Bound to loopback. Put behind HTTPS reverse proxy\n'
     printf '               or SSH tunnel (or pass ZEGA_HOST=0.0.0.0).\n'
   fi
