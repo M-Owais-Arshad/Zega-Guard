@@ -13,32 +13,32 @@ def unit(name):
 
 class DeploymentConfigTest(unittest.TestCase):
     def test_service_isolated_limits_without_firewall_capability(self):
-        service = unit("cyberguard.service")["Service"]
+        service = unit("zega-guard.service")["Service"]
         self.assertEqual(service["MemoryMax"], "128M")
         self.assertEqual(service["CPUQuota"], "15%")
         self.assertEqual(service["Nice"], "10")
-        self.assertEqual(service["User"], "cyberguard")
+        self.assertEqual(service["User"], "zega-guard")
         self.assertEqual(service["ProtectSystem"], "strict")
         self.assertEqual(service["PrivateTmp"], "true")
         self.assertEqual(service["CapabilityBoundingSet"], "")
-        self.assertEqual(service["ReadWritePaths"], "/opt/cyberguard/data")
+        self.assertEqual(service["ReadWritePaths"], "/opt/zega-guard/data")
 
     def test_firewall_socket_is_tied_to_dedicated_helper(self):
-        sock = unit("cyberguard-firewall.socket")["Socket"]
-        service = unit("cyberguard-firewall@.service")["Service"]
-        self.assertEqual(sock["SocketGroup"], "cyberguard")
+        sock = unit("zega-guard-firewall.socket")["Socket"]
+        service = unit("zega-guard-firewall@.service")["Service"]
+        self.assertEqual(sock["SocketGroup"], "zega-guard")
         self.assertEqual(sock["SocketMode"], "0660")
         self.assertEqual(sock["Accept"], "yes")
         self.assertEqual(service["CapabilityBoundingSet"], "CAP_NET_ADMIN")
         self.assertEqual(service["StandardInput"], "socket")
-        self.assertEqual(service["InaccessiblePaths"], "/opt/cyberguard/data")
+        self.assertEqual(service["InaccessiblePaths"], "/opt/zega-guard/data")
         self.assertEqual(service["Environment"], "PYTHONDONTWRITEBYTECODE=1")
 
     def test_ci_checks_cli_with_python_not_bash(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        self.assertIn("python -m py_compile run.py backend/*.py tests/*.py bin/cyberguard-cli", ci)
+        self.assertIn("python -m py_compile run.py backend/*.py tests/*.py bin/zega-cli", ci)
         self.assertIn("bash -n install.sh deploy/install.sh", ci)
-        self.assertNotIn("bash -n install.sh deploy/install.sh bin/cyberguard-cli", ci)
+        self.assertNotIn("bash -n install.sh deploy/install.sh bin/zega-cli", ci)
 
     def test_installer_has_no_contextmanager_crash_or_shell_injection(self):
         script = (ROOT / "deploy" / "install.sh").read_text(encoding="utf-8")
@@ -53,4 +53,4 @@ class DeploymentConfigTest(unittest.TestCase):
         self.assertIn("PYTHONPATH=\"$TARGET_DIR\"", script)
         self.assertIn('ZEGA_HOST="${ZEGA_HOST:-127.0.0.1}"', script)
         self.assertIn("json.load(sys.stdin)", script)
-        self.assertIn("sudo -u cyberguard cyberguard-cli", script)
+        self.assertIn("sudo -u zega-guard zega-cli", script)

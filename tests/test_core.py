@@ -188,7 +188,7 @@ class CoreApiTest(AppCase):
 
     def test_trusted_proxy_can_supply_a_single_address(self):
         with tempfile.TemporaryDirectory() as folder:
-            with patch.dict(os.environ, {"CYBERGUARD_TRUSTED_PROXIES": "127.0.0.1"}):
+            with patch.dict(os.environ, {"ZEGA_GUARD_TRUSTED_PROXIES": "127.0.0.1"}):
                 app = create_app(Path(folder) / "proxy.db", bootstrap=ADMIN, start_telegram=False)
             with TestClient(app, client=("127.0.0.1", 40000)) as client:
                 headers = {"X-Forwarded-For": "2001:db8::9"}

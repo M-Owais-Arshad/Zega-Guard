@@ -8,17 +8,17 @@ import socket
 import subprocess
 import sys
 
-CHAIN = "CYBERGUARD_LOCK"
-MARKER = "cyberguard-managed"
+CHAIN = "ZEGA_GUARD_LOCK"
+MARKER = "zega-guard-managed"
 
 
 class Firewall:
     """Manage a dedicated chain and its single marked INPUT jump per IP family."""
 
     def __init__(self, enabled=None, ports=None, runner=None, socket_path=None):
-        self.enabled = (sys.platform.startswith("linux") and os.getenv("CYBERGUARD_ENFORCE") == "1"
+        self.enabled = (sys.platform.startswith("linux") and os.getenv("ZEGA_GUARD_ENFORCE") == "1"
                         if enabled is None else enabled)
-        raw = ports if ports is not None else [p.strip() for p in os.getenv("CYBERGUARD_PORTS", "2098").split(",") if p.strip()]
+        raw = ports if ports is not None else [p.strip() for p in os.getenv("ZEGA_GUARD_PORTS", "2098").split(",") if p.strip()]
         if not raw:
             raw = ["2098"]
         values = sorted({int(port) for port in raw})
@@ -60,10 +60,10 @@ class Firewall:
                 if line[idx + 1:] == [CHAIN]:
                     jumps.append(line)
         if any(line[:2] != ["-A", "INPUT"] or MARKER not in line for line in jumps):
-            raise RuntimeError("CyberGuard chain has an unmanaged reference")
+            raise RuntimeError("Zega Guard chain has an unmanaged reference")
         entries = [line for line in rules if line[:2] == ["-A", CHAIN]]
         if exists and any(MARKER not in line for line in entries):
-            raise RuntimeError("CyberGuard chain contains unmanaged rules")
+            raise RuntimeError("Zega Guard chain contains unmanaged rules")
         return exists, jumps, entries
 
     def _batch(self, state, jumps, entries, *, create):
@@ -117,7 +117,7 @@ class Firewall:
                     if batch:
                         self.runner([f"{tool}-restore", "--wait", "2", "--noflush"], batch)
                 except RuntimeError:
-                    logging.getLogger(__name__).critical("Failed to restore the CyberGuard firewall chain for %s", tool)
+                    logging.getLogger(__name__).critical("Failed to restore the Zega Guard firewall chain for %s", tool)
             raise
 
     def _remote_apply(self, policy):
@@ -132,9 +132,9 @@ class Firewall:
                 with stream:
                     result = stream.readline(200)
         except OSError as exc:
-            raise RuntimeError("CyberGuard firewall socket is unavailable") from exc
+            raise RuntimeError("Zega Guard firewall socket is unavailable") from exc
         if result != b"ok\n":
-            raise RuntimeError("CyberGuard firewall helper refused the update")
+            raise RuntimeError("Zega Guard firewall helper refused the update")
 
     def reconcile(self, access):
         with access.db.connect() as conn:
@@ -162,8 +162,8 @@ def _read_policy_line():
                     allowed_uids = {0}
                     allowed_gids = {0}
                     try:
-                        allowed_uids.add(pwd.getpwnam("cyberguard").pw_uid)
-                        allowed_gids.add(grp.getgrnam("cyberguard").gr_gid)
+                        allowed_uids.add(pwd.getpwnam("zega-guard").pw_uid)
+                        allowed_gids.add(grp.getgrnam("zega-guard").gr_gid)
                     except KeyError:
                         pass
                     if uid not in allowed_uids and gid not in allowed_gids:

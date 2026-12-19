@@ -5,7 +5,7 @@
    - Telegram Bot token is stored encrypted/protected in SQLite with `0600` DB file permissions; API responses mask the token (`***1234`).
 2. **Zero-Trust Single-IP Lockdown:**
    - Application-layer FastAPI middleware blocks any non-whitelisted IP (except loopback `127.0.0.1`/`::1` for local CLI/health) with HTTP `403` and logs an `Unauthorized Access` incident.
-   - Kernel-layer (`CYBERGUARD_ENFORCE=1` on Linux) manages `CYBERGUARD_LOCK` chain / `ufw` allowlist for the whitelisted IP(s) on protected ports.
+   - Kernel-layer (`ZEGA_GUARD_ENFORCE=1` on Linux) manages `ZEGA_GUARD_LOCK` chain / `ufw` allowlist for the whitelisted IP(s) on protected ports.
    - Every lockdown activation triggers a **60-second Dead-Man's Switch** auto-rollback unless confirmed via `POST /api/access/confirm`.
 3. **Telegram Bot Strict Admin-Only Silent Mode:**
    - Only `str(msg["chat"]["id"]) == str(admin_chat_id)` is processed.

@@ -6,9 +6,9 @@ umask 022
 # Supports Debian 11/12 and Ubuntu 20.04/22.04/24.04 LTS.
 
 SOURCE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-TARGET_DIR="/opt/cyberguard"
-ENV_DIR="/etc/cyberguard"
-ENV_FILE="$ENV_DIR/cyberguard.env"
+TARGET_DIR="/opt/zega-guard"
+ENV_DIR="/etc/zega-guard"
+ENV_FILE="$ENV_DIR/zega-guard.env"
 ZEGA_HOST="${ZEGA_HOST:-127.0.0.1}"
 ZEGA_PORT="${ZEGA_PORT:-2098}"
 ZEGA_OPEN_UFW="${ZEGA_OPEN_UFW:-0}"
@@ -123,16 +123,16 @@ install_dependencies() {
 }
 
 deploy_files_and_venv() {
-  if ! id cyberguard >/dev/null 2>&1; then
-    useradd --system --user-group --home-dir "$TARGET_DIR" --shell /usr/sbin/nologin cyberguard
+  if ! id zega-guard >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir "$TARGET_DIR" --shell /usr/sbin/nologin zega-guard
   fi
-  usermod -aG adm cyberguard 2>/dev/null || true
+  usermod -aG adm zega-guard 2>/dev/null || true
 
   install -d -m 0755 "$TARGET_DIR" "$TARGET_DIR/backend" "$TARGET_DIR/brain" \
     "$TARGET_DIR/frontend/assets/css" "$TARGET_DIR/frontend/assets/js" \
     "$TARGET_DIR/bin" "$TARGET_DIR/sample_logs"
-  install -d -o cyberguard -g cyberguard -m 0700 "$TARGET_DIR/data"
-  install -d -o root -g cyberguard -m 0750 "$ENV_DIR"
+  install -d -o zega-guard -g zega-guard -m 0700 "$TARGET_DIR/data"
+  install -d -o root -g zega-guard -m 0750 "$ENV_DIR"
 
   install -m 0644 "$SOURCE_DIR"/backend/*.py "$TARGET_DIR/backend/"
   install -m 0644 "$SOURCE_DIR/brain/db_schema.sql" "$TARGET_DIR/brain/"
@@ -141,7 +141,7 @@ deploy_files_and_venv() {
   install -m 0644 "$SOURCE_DIR"/frontend/assets/js/*.js "$TARGET_DIR/frontend/assets/js/"
   install -m 0644 "$SOURCE_DIR"/sample_logs/* "$TARGET_DIR/sample_logs/"
   install -m 0644 "$SOURCE_DIR/run.py" "$SOURCE_DIR/requirements.txt" "$TARGET_DIR/"
-  install -m 0755 "$SOURCE_DIR/bin/cyberguard-cli" "$TARGET_DIR/bin/"
+  install -m 0755 "$SOURCE_DIR/bin/zega-cli" "$TARGET_DIR/bin/"
 
   if [[ ! -x "$TARGET_DIR/.venv/bin/python" ]] || ! "$TARGET_DIR/.venv/bin/python" -m pip --version >/dev/null 2>&1; then
     log "Creating isolated Python virtualenv at $TARGET_DIR/.venv..."
@@ -154,31 +154,29 @@ deploy_files_and_venv() {
   (cd "$TARGET_DIR" && PYTHONPATH="$TARGET_DIR" "$TARGET_DIR/.venv/bin/python" -c "import fastapi, uvicorn, backend.main") \
     || die "Backend import verification failed inside $TARGET_DIR/.venv."
 
-  for link in /usr/local/bin/cyberguard-cli /usr/local/bin/zega-cli; do
-    ln -sf "$TARGET_DIR/bin/cyberguard-cli" "$link"
-  done
+  ln -sf "$TARGET_DIR/bin/zega-cli" /usr/local/bin/zega-cli
 }
 
 configure_env_and_systemd() {
   if [[ ! -e "$ENV_FILE" ]]; then
-    install -o root -g cyberguard -m 0640 /dev/null "$ENV_FILE"
+    install -o root -g zega-guard -m 0640 /dev/null "$ENV_FILE"
     cat > "$ENV_FILE" <<ENV
-CYBERGUARD_HOST=${ZEGA_HOST}
-CYBERGUARD_PORT=${ZEGA_PORT}
-CYBERGUARD_ENFORCE=0
-CYBERGUARD_PORTS=${ZEGA_PORT}
-CYBERGUARD_FIREWALL_SOCKET=/run/cyberguard-firewall.sock
-CYBERGUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log
+ZEGA_GUARD_HOST=${ZEGA_HOST}
+ZEGA_GUARD_PORT=${ZEGA_PORT}
+ZEGA_GUARD_ENFORCE=0
+ZEGA_GUARD_PORTS=${ZEGA_PORT}
+ZEGA_GUARD_FIREWALL_SOCKET=/run/zega-guard-firewall.sock
+ZEGA_GUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log
 ENV
   else
-    grep -q '^CYBERGUARD_HOST=' "$ENV_FILE" || printf '\nCYBERGUARD_HOST=%s\n' "$ZEGA_HOST" >> "$ENV_FILE"
-    grep -q '^CYBERGUARD_PORT=' "$ENV_FILE" || printf 'CYBERGUARD_PORT=%s\n' "$ZEGA_PORT" >> "$ENV_FILE"
-    grep -q '^CYBERGUARD_LOG_PATHS=' "$ENV_FILE" || printf 'CYBERGUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log\n' >> "$ENV_FILE"
+    grep -q '^ZEGA_GUARD_HOST=' "$ENV_FILE" || printf '\nZEGA_GUARD_HOST=%s\n' "$ZEGA_HOST" >> "$ENV_FILE"
+    grep -q '^ZEGA_GUARD_PORT=' "$ENV_FILE" || printf 'ZEGA_GUARD_PORT=%s\n' "$ZEGA_PORT" >> "$ENV_FILE"
+    grep -q '^ZEGA_GUARD_LOG_PATHS=' "$ENV_FILE" || printf 'ZEGA_GUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log\n' >> "$ENV_FILE"
   fi
 
-  install -m 0644 "$SOURCE_DIR/deploy/cyberguard.service" /etc/systemd/system/cyberguard.service
-  install -m 0644 "$SOURCE_DIR/deploy/cyberguard-firewall.socket" /etc/systemd/system/cyberguard-firewall.socket
-  install -m 0644 "$SOURCE_DIR/deploy/cyberguard-firewall@.service" /etc/systemd/system/cyberguard-firewall@.service
+  install -m 0644 "$SOURCE_DIR/deploy/zega-guard.service" /etc/systemd/system/zega-guard.service
+  install -m 0644 "$SOURCE_DIR/deploy/zega-guard-firewall.socket" /etc/systemd/system/zega-guard-firewall.socket
+  install -m 0644 "$SOURCE_DIR/deploy/zega-guard-firewall@.service" /etc/systemd/system/zega-guard-firewall@.service
 
   if [[ "$ZEGA_OPEN_UFW" == "1" ]] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
     ufw allow "${ZEGA_PORT}/tcp" >/dev/null 2>&1 || true
@@ -186,14 +184,14 @@ ENV
   fi
 
   systemctl daemon-reload
-  systemctl enable --now cyberguard-firewall.socket >/dev/null 2>&1 || true
-  systemctl enable cyberguard.service >/dev/null 2>&1 || true
-  systemctl restart cyberguard.service
+  systemctl enable --now zega-guard-firewall.socket >/dev/null 2>&1 || true
+  systemctl enable zega-guard.service >/dev/null 2>&1 || true
+  systemctl restart zega-guard.service
 }
 
 bootstrap_admin_if_needed() {
   local admin_count
-  admin_count=$(su -s /bin/sh cyberguard -c "cd '$TARGET_DIR' && PYTHONPATH='$TARGET_DIR' CYBERGUARD_DB='$TARGET_DIR/data/cyberguard.db' '$TARGET_DIR/.venv/bin/python' -c 'from backend.database import Database; db=Database(); db.initialize();
+  admin_count=$(su -s /bin/sh zega-guard -c "cd '$TARGET_DIR' && PYTHONPATH='$TARGET_DIR' ZEGA_GUARD_DB='$TARGET_DIR/data/zega-guard.db' '$TARGET_DIR/.venv/bin/python' -c 'from backend.database import Database; db=Database(); db.initialize();
 with db.connect() as conn:
     print(conn.execute(\"SELECT COUNT(*) FROM users\").fetchone()[0])'")
 
@@ -206,7 +204,7 @@ with db.connect() as conn:
       export ZEGA_U="$ZEGA_ADMIN_USERNAME"
       export ZEGA_P="$ZEGA_ADMIN_PASSWORD"
       python3 -c 'import json, os; print(json.dumps({"u": os.environ["ZEGA_U"], "p": os.environ["ZEGA_P"]}))'
-    ) | su -s /bin/sh cyberguard -c "cd '$TARGET_DIR' && PYTHONPATH='$TARGET_DIR' CYBERGUARD_DB='$TARGET_DIR/data/cyberguard.db' '$TARGET_DIR/.venv/bin/python' -c 'import json, sys; from backend.database import Database; from backend.auth import Auth; data=json.load(sys.stdin); db=Database(); db.initialize(); assert Auth(db).bootstrap(data[\"u\"], data[\"p\"])'"
+    ) | su -s /bin/sh zega-guard -c "cd '$TARGET_DIR' && PYTHONPATH='$TARGET_DIR' ZEGA_GUARD_DB='$TARGET_DIR/data/zega-guard.db' '$TARGET_DIR/.venv/bin/python' -c 'import json, sys; from backend.database import Database; from backend.auth import Auth; data=json.load(sys.stdin); db=Database(); db.initialize(); assert Auth(db).bootstrap(data[\"u\"], data[\"p\"])'"
     CREATED_PASSWORD="$ZEGA_ADMIN_PASSWORD"
     log "Bootstrapped initial administrator '${ZEGA_ADMIN_USERNAME}'."
   else
@@ -219,8 +217,8 @@ verify_and_print_summary() {
   local active_port="$ZEGA_PORT"
   if [[ -r "$ENV_FILE" ]]; then
     local env_host env_port
-    env_host=$(awk -F= '/^CYBERGUARD_HOST=/{print $2; exit}' "$ENV_FILE" | tr -d ' \r')
-    env_port=$(awk -F= '/^CYBERGUARD_PORT=/{print $2; exit}' "$ENV_FILE" | tr -d ' \r')
+    env_host=$(awk -F= '/^ZEGA_GUARD_HOST=/{print $2; exit}' "$ENV_FILE" | tr -d ' \r')
+    env_port=$(awk -F= '/^ZEGA_GUARD_PORT=/{print $2; exit}' "$ENV_FILE" | tr -d ' \r')
     [[ -n "$env_host" ]] && active_host="$env_host"
     [[ -n "$env_port" ]] && active_port="$env_port"
   fi
@@ -242,7 +240,7 @@ verify_and_print_summary() {
   done
 
   if [[ "$healthy" -ne 1 ]]; then
-    journalctl -u cyberguard.service -n 30 --no-pager >&2 || true
+    journalctl -u zega-guard.service -n 30 --no-pager >&2 || true
     die "Zega Guard health check failed on ${check_url_host}:${active_port}."
   fi
 
@@ -270,8 +268,8 @@ verify_and_print_summary() {
   else
     printf '  Admin Auth : Existing administrator account active\n'
   fi
-  printf '  Service    : systemctl status cyberguard\n'
-  printf '  CLI Tools  : sudo -u cyberguard cyberguard-cli status | unlock | allow <IP>\n'
+  printf '  Service    : systemctl status zega-guard\n'
+  printf '  CLI Tools  : sudo -u zega-guard zega-cli status | unlock | allow <IP>\n'
   printf '============================================================\n\n'
 }
 

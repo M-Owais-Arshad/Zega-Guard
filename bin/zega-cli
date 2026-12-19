@@ -15,18 +15,18 @@ from backend.zero_trust import Access
 
 
 def configure_installed_cli():
-    if ROOT != Path("/opt/cyberguard"):
+    if ROOT != Path("/opt/zega-guard"):
         return
-    settings = Path("/etc/cyberguard/cyberguard.env")
+    settings = Path("/etc/zega-guard/zega-guard.env")
     if settings.is_file():
         for line in settings.read_text(encoding="utf-8").splitlines():
             name, _, value = line.partition("=")
-            if name in {"CYBERGUARD_DB", "CYBERGUARD_ENFORCE", "CYBERGUARD_PORTS", "CYBERGUARD_FIREWALL_SOCKET"}:
+            if name in {"ZEGA_GUARD_DB", "ZEGA_GUARD_ENFORCE", "ZEGA_GUARD_PORTS", "ZEGA_GUARD_FIREWALL_SOCKET"}:
                 os.environ.setdefault(name, value.strip().strip('"').strip("'"))
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Manage CyberGuard from the provider console")
+    parser = argparse.ArgumentParser(description="Manage Zega Guard from the provider console")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("status")
     sub.add_parser("unlock")
@@ -37,9 +37,9 @@ def main():
     db = Database()
     try:
         if not db.path.is_file():
-            parser.exit(1, "CyberGuard database does not exist. Initialize the service first.\n")
+            parser.exit(1, "Zega Guard database does not exist. Initialize the service first.\n")
         direct = hasattr(os, "geteuid") and os.geteuid() == 0
-        socket_path = None if direct else os.getenv("CYBERGUARD_FIREWALL_SOCKET")
+        socket_path = None if direct else os.getenv("ZEGA_GUARD_FIREWALL_SOCKET")
         access = Access(db, Firewall(socket_path=socket_path))
         if args.action == "status":
             result = access.current()

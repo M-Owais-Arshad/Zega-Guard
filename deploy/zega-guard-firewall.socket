@@ -1,11 +1,11 @@
 [Unit]
-Description=CyberGuard managed firewall policy socket
+Description=Zega Guard managed firewall policy socket
 
 [Socket]
-ListenStream=/run/cyberguard-firewall.sock
+ListenStream=/run/zega-guard-firewall.sock
 Accept=yes
 SocketUser=root
-SocketGroup=cyberguard
+SocketGroup=zega-guard
 SocketMode=0660
 RemoveOnStop=yes
 MaxConnections=2

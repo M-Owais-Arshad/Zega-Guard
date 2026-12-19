@@ -110,7 +110,7 @@ class FirewallTest(unittest.TestCase):
 
         def unmanaged(command, data=None):
             commands.append(command)
-            return "-N CYBERGUARD_LOCK\n-A CYBERGUARD_LOCK -j ACCEPT\n"
+            return "-N ZEGA_GUARD_LOCK\n-A ZEGA_GUARD_LOCK -j ACCEPT\n"
 
         firewall = Firewall(enabled=True, runner=unmanaged)
         with self.assertRaises(RuntimeError):
@@ -124,15 +124,15 @@ class FirewallTest(unittest.TestCase):
             if data:
                 applied.append(data)
             if command[0] == "iptables" and applied:
-                return ("-N CYBERGUARD_LOCK\n-A INPUT -p tcp -m multiport --dports 2098 -m comment "
-                        "--comment cyberguard-managed -j CYBERGUARD_LOCK\n")
+                return ("-N ZEGA_GUARD_LOCK\n-A INPUT -p tcp -m multiport --dports 2098 -m comment "
+                        "--comment zega-guard-managed -j ZEGA_GUARD_LOCK\n")
             return "-P INPUT ACCEPT\n"
 
         firewall = Firewall(enabled=True, runner=failed_second)
         with self.assertRaises(RuntimeError):
             firewall.apply(Access.policy(True, "198.51.100.8", enforce=True))
         self.assertEqual(len(applied), 2)
-        self.assertIn("-X CYBERGUARD_LOCK", applied[1])
+        self.assertIn("-X ZEGA_GUARD_LOCK", applied[1])
 
 
 class ConsoleTest(unittest.TestCase):
@@ -140,10 +140,10 @@ class ConsoleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             db = Database(Path(folder) / "console.db")
             db.initialize()
-            env = {**os.environ, "CYBERGUARD_DB": str(db.path), "CYBERGUARD_ENFORCE": "0"}
+            env = {**os.environ, "ZEGA_GUARD_DB": str(db.path), "ZEGA_GUARD_ENFORCE": "0"}
 
             def run(*args):
-                return json.loads(subprocess.run([sys.executable, str(ROOT / "bin/cyberguard-cli"), *args],
+                return json.loads(subprocess.run([sys.executable, str(ROOT / "bin/zega-cli"), *args],
                                                  capture_output=True, text=True, check=True, env=env).stdout)
 
             self.assertFalse(run("status")["lockdown_enabled"])

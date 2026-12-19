@@ -19,8 +19,8 @@ except ImportError:
     sync_playwright = None
 
 
-@unittest.skipUnless(sync_playwright and os.getenv("CYBERGUARD_BROWSER_TEST") == "1",
-                     "enable the real-browser check with CYBERGUARD_BROWSER_TEST=1 and Playwright")
+@unittest.skipUnless(sync_playwright and os.getenv("ZEGA_GUARD_BROWSER_TEST") == "1",
+                     "enable the real-browser check with ZEGA_GUARD_BROWSER_TEST=1 and Playwright")
 class BrowserTest(unittest.TestCase):
     def test_dashboard_desktop_and_mobile(self):
         with socket.socket() as probe:
@@ -33,8 +33,8 @@ class BrowserTest(unittest.TestCase):
             Auth(db).bootstrap(*ADMIN)
             live_log = Path(folder) / "live-nginx.log"
             live_log.touch()
-            env = {**os.environ, "CYBERGUARD_DB": str(db.path), "CYBERGUARD_ENFORCE": "0",
-                   "CYBERGUARD_LOG_PATHS": str(live_log), "CYBERGUARD_TRUSTED_PROXIES": ""}
+            env = {**os.environ, "ZEGA_GUARD_DB": str(db.path), "ZEGA_GUARD_ENFORCE": "0",
+                   "ZEGA_GUARD_LOG_PATHS": str(live_log), "ZEGA_GUARD_TRUSTED_PROXIES": ""}
             with subprocess.Popen([sys.executable, "run.py", "--host", "127.0.0.1", "--port", str(port)],
                                   cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
                 try:
@@ -47,18 +47,18 @@ class BrowserTest(unittest.TestCase):
     def _ready(self, process, base_url):
         for _ in range(100):
             if process.poll() is not None:
-                self.fail("CyberGuard local launcher exited")
+                self.fail("Zega Guard local launcher exited")
             try:
                 with urlopen(f"{base_url}/api/system/health", timeout=0.3) as result:
                     if result.status == 200:
                         return
             except OSError:
                 time.sleep(0.1)
-        self.fail("CyberGuard local launcher did not become ready")
+        self.fail("Zega Guard local launcher did not become ready")
 
     def _journey(self, live_log, base_url):
         with sync_playwright() as playwright:
-            chrome = os.getenv("CYBERGUARD_BROWSER_EXECUTABLE")
+            chrome = os.getenv("ZEGA_GUARD_BROWSER_EXECUTABLE")
             browser = playwright.chromium.launch(executable_path=chrome, headless=True)
             context = browser.new_context(viewport={"width": 1366, "height": 900}, accept_downloads=True)
             page = context.new_page()

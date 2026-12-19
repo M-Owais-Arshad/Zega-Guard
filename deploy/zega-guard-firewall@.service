@@ -1,13 +1,13 @@
 [Unit]
-Description=Apply a CyberGuard managed firewall policy
+Description=Apply a Zega Guard managed firewall policy
 
 [Service]
 Type=oneshot
 User=root
-WorkingDirectory=/opt/cyberguard
+WorkingDirectory=/opt/zega-guard
 Environment=PYTHONDONTWRITEBYTECODE=1
-EnvironmentFile=/etc/cyberguard/cyberguard.env
-ExecStart=/opt/cyberguard/.venv/bin/python -m backend.firewall
+EnvironmentFile=/etc/zega-guard/zega-guard.env
+ExecStart=/opt/zega-guard/.venv/bin/python -m backend.firewall
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -18,4 +18,4 @@ ProtectHome=true
 NoNewPrivileges=true
 CapabilityBoundingSet=CAP_NET_ADMIN
 ReadWritePaths=/run
-InaccessiblePaths=/opt/cyberguard/data
+InaccessiblePaths=/opt/zega-guard/data

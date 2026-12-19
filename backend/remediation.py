@@ -33,14 +33,14 @@ class TelegramInput(BaseModel):
 
 def advisory(platform, source):
     ip = normalize_ip(source)
-    port = os.getenv("CYBERGUARD_PORT") or os.getenv("CYBERGUARD_PORTS", "2098").split(",")[0].strip() or "2098"
+    port = os.getenv("ZEGA_GUARD_PORT") or os.getenv("ZEGA_GUARD_PORTS", "2098").split(",")[0].strip() or "2098"
     if platform == "iptables":
         tool = "iptables" if ip_address(ip).version == 4 else "ip6tables"
-        return f"sudo {tool} -S CYBERGUARD_LOCK\nReview protected-port access from {ip} in the displayed rules."
+        return f"sudo {tool} -S ZEGA_GUARD_LOCK\nReview protected-port access from {ip} in the displayed rules."
     if platform == "ufw":
         return f"sudo ufw deny proto tcp from {ip} to any port {port}"
     if platform == "netsh":
-        return f"netsh advfirewall firewall add rule name=CyberGuard-{ip} dir=in action=block remoteip={ip}"
+        return f"netsh advfirewall firewall add rule name=Zega Guard-{ip} dir=in action=block remoteip={ip}"
     prefix = 32 if ip_address(ip).version == 4 else 128
     return (f"Review the affected security group's ingress sources for {ip}/{prefix}. Restrict the relevant rule to "
             "trusted CIDRs or sources. AWS security groups use allow rules.")

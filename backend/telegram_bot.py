@@ -19,7 +19,7 @@ _KEY_LOCK = threading.Lock()
 
 
 def _key_path(db_path):
-    override = os.getenv("CYBERGUARD_KEY_FILE", "").strip()
+    override = os.getenv("ZEGA_GUARD_KEY_FILE", "").strip()
     return Path(override) if override else db_path.parent / ".secret.key"
 
 

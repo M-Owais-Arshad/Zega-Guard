@@ -40,7 +40,7 @@ def audit(conn, actor, source_ip, action, details):
 
 class Database:
     def __init__(self, path=None):
-        self.path = Path(path or os.environ.get("CYBERGUARD_DB", ROOT / "data" / "cyberguard.db"))
+        self.path = Path(path or os.environ.get("ZEGA_GUARD_DB", ROOT / "data" / "zega-guard.db"))
 
     @contextmanager
     def connect(self, *, write=False):

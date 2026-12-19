@@ -1,1 +1,1 @@
-"""CyberGuard Enterprise backend."""
+"""Zega Guard Enterprise backend."""

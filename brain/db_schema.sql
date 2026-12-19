@@ -1,4 +1,4 @@
--- CyberGuard Enterprise SQLite Schema (WAL Mode)
+-- Zega Guard Enterprise SQLite Schema (WAL Mode)
 
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;

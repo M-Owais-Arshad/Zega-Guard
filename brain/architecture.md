@@ -5,7 +5,7 @@
                      │  HTTPS / HTTP (:2098)
                      ▼
    ┌────────────────────────────────────────────────────────┐
-   │  CyberGuard FastAPI Process (.venv, <45MB RSS idle)    │
+   │  Zega Guard FastAPI Process (.venv, <45MB RSS idle)    │
    │  ├── Zero-Trust Middleware (Single-IP + 60s Rollback)  │
    │  ├── REST API + Build-Free ZetaVPN-Theme SPA           │
    │  ├── AI Search Engine (Problem Formulation, BFS/DFS/   │
@@ -15,6 +15,6 @@
    └───────────┬───────────────────────────────┬────────────┘
                │                               │
                ▼                               ▼
-     [SQLite WAL DB]             [Kernel Firewall: CYBERGUARD_LOCK]
-   (data/cyberguard.db)          [Outbound Telegram API (Admin-Only)]
+     [SQLite WAL DB]             [Kernel Firewall: ZEGA_GUARD_LOCK]
+   (data/zega-guard.db)          [Outbound Telegram API (Admin-Only)]
 ```

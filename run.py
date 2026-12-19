@@ -20,8 +20,8 @@ def bootstrap_admin(db, username):
 
 def main():
     parser = argparse.ArgumentParser(description="Run Zega Guard Enterprise")
-    parser.add_argument("--host", default=os.getenv("CYBERGUARD_HOST", "127.0.0.1"))
-    parser.add_argument("--port", type=int, default=int(os.getenv("CYBERGUARD_PORT", "2098")))
+    parser.add_argument("--host", default=os.getenv("ZEGA_GUARD_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.getenv("ZEGA_GUARD_PORT", "2098")))
     parser.add_argument("--bootstrap-admin", metavar="USERNAME", help="Create the first admin and exit")
     args = parser.parse_args()
     if args.bootstrap_admin:

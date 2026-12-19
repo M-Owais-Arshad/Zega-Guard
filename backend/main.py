@@ -33,7 +33,7 @@ def _parse_trusted_proxies(raw):
         try:
             networks.append(ipaddress.ip_network(token, strict=False))
         except ValueError:
-            logging.getLogger(__name__).warning("Ignoring invalid CYBERGUARD_TRUSTED_PROXIES entry")
+            logging.getLogger(__name__).warning("Ignoring invalid ZEGA_GUARD_TRUSTED_PROXIES entry")
     return tuple(networks)
 
 
@@ -90,8 +90,8 @@ def _auth_incident(db, ip, event_type, severity):
 def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_paths=(), telegram=telegram_call,
                start_telegram=True):
     db = Database(db_path)
-    firewall = firewall if firewall is not None else Firewall(socket_path=os.getenv("CYBERGUARD_FIREWALL_SOCKET"))
-    proxies = _parse_trusted_proxies(os.getenv("CYBERGUARD_TRUSTED_PROXIES", ""))
+    firewall = firewall if firewall is not None else Firewall(socket_path=os.getenv("ZEGA_GUARD_FIREWALL_SOCKET"))
+    proxies = _parse_trusted_proxies(os.getenv("ZEGA_GUARD_TRUSTED_PROXIES", ""))
     denial_limit = RateLimit(attempts=1, seconds=60)
     detector = Detector()
 
@@ -114,13 +114,13 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         application.state.detector = detector
         bot = TelegramBot(db, access, access.stopped, transport=telegram)
         application.state.bot = bot
-        workers = [threading.Thread(target=access.watch, daemon=True, name="cyberguard-access")]
+        workers = [threading.Thread(target=access.watch, daemon=True, name="zega-guard-access")]
         tailer = Tailer(db, log_paths, access.stopped) if log_paths else None
         application.state.tailer = tailer
         if tailer:
-            workers.append(threading.Thread(target=tailer.run, daemon=True, name="cyberguard-logs"))
+            workers.append(threading.Thread(target=tailer.run, daemon=True, name="zega-guard-logs"))
         if start_telegram:
-            workers.append(threading.Thread(target=bot.run, daemon=True, name="cyberguard-telegram"))
+            workers.append(threading.Thread(target=bot.run, daemon=True, name="zega-guard-telegram"))
         for worker in workers:
             worker.start()
         try:
@@ -233,4 +233,4 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     return app
 
 
-app = create_app(log_paths=tuple(filter(None, os.getenv("CYBERGUARD_LOG_PATHS", "").split(os.pathsep))))
+app = create_app(log_paths=tuple(filter(None, os.getenv("ZEGA_GUARD_LOG_PATHS", "").split(os.pathsep))))

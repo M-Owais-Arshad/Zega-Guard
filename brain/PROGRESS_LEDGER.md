@@ -1,4 +1,4 @@
-# CyberGuard Enterprise Progress Ledger
+# Zega Guard Enterprise Progress Ledger
 
 This is the authoritative implementation ledger. Follow [Rule 04](../rules/04-progress-ledger.md) for updates, verification, and phase closure. [tasks.json](tasks.json) is the phase summary. Record detailed verification results in [docs/VERIFICATION.md](../docs/VERIFICATION.md) and reference them in the task rows below.
 

@@ -16,7 +16,7 @@ python run.py
 
 Open `http://127.0.0.1:2098/` and sign in with the password entered at setup. For a server installation, follow the [deployment guide](DEPLOYMENT.md).
 
-For the verification suite, install `httpx` in the development environment and run `python -m unittest discover -s tests -v`. To include the browser journey, install Playwright, set `CYBERGUARD_BROWSER_TEST=1`, and provide Chromium through Playwright or set `CYBERGUARD_BROWSER_EXECUTABLE` to an installed Chromium-compatible browser. The browser test uses a temporary loopback port and database so it can run alongside the local dashboard.
+For the verification suite, install `httpx` in the development environment and run `python -m unittest discover -s tests -v`. To include the browser journey, install Playwright, set `ZEGA_GUARD_BROWSER_TEST=1`, and provide Chromium through Playwright or set `ZEGA_GUARD_BROWSER_EXECUTABLE` to an installed Chromium-compatible browser. The browser test uses a temporary loopback port and database so it can run alongside the local dashboard.
 
 ## Investigate events
 

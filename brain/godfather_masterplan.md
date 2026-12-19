@@ -1,4 +1,4 @@
-# CyberGuard Enterprise — 100/100 Master Plan
+# Zega Guard Enterprise — 100/100 Master Plan
 
 **Version:** 1.0 (Finalized & Audited)  
 **Target:** Real-World Production VPS Security Platform + AI Course Capstone (Problem Formulation, State Space, BFS, DFS, UCS, A\*)  
@@ -7,7 +7,7 @@
 ---
 
 ## 1. Product Vision & Real-World Purpose
-CyberGuard Enterprise is a **lightweight, isolated, production-ready Security Operations Center (SOC), Zero-Trust Access Controller, and AI Attack-Path Analyzer** built to run directly on live Linux VPS servers (Debian/Ubuntu) alongside existing services like **ZetaVPN** without interfering with them.
+Zega Guard Enterprise is a **lightweight, isolated, production-ready Security Operations Center (SOC), Zero-Trust Access Controller, and AI Attack-Path Analyzer** built to run directly on live Linux VPS servers (Debian/Ubuntu) alongside existing services like **ZetaVPN** without interfering with them.
 
 It solves three real-world production problems:
 1. **Real Threat Visibility:** Parses live `/var/log/auth.log` (SSH brute-force), `/var/log/nginx/access.log` (SQLi, XSS, path traversal, scanner bursts), and uploaded `.log`/`.csv`/`.json` files into actionable security incidents.
@@ -24,7 +24,7 @@ It solves three real-world production problems:
 | **AI Search Engine** | **Pure Python Stdlib (`collections.deque`, `heapq`)** | Zero heavy ML/graph dependencies; deterministic, microsecond-fast, easy to audit line-by-line in viva. |
 | **Frontend UI** | **Build-Free Vanilla HTML5 / CSS3 / ES6+ JS SPA** | Zero `npm`, zero `node_modules`, zero build failures, zero CDN calls; instant load on mobile/VPS. |
 | **Theme** | **ZetaVPN Stealth Carbon** | Identical dark glass palette (`#0c0d0f`, `#111214`, `#191a1c`, `#8f1d28`, `#34c47c`, `#dba03a`). |
-| **Deployment** | **Isolated `.venv` + `systemd` (`cyberguard.service`)** | Strict cgroup caps (`MemoryMax=128M`, `CPUQuota=15%`, `Nice=10`) + port `2098` (no conflict with ZetaVPN `2096`). |
+| **Deployment** | **Isolated `.venv` + `systemd` (`zega-guard.service`)** | Strict cgroup caps (`MemoryMax=128M`, `CPUQuota=15%`, `Nice=10`) + port `2098` (no conflict with ZetaVPN `2096`). |
 
 ---
 
@@ -41,18 +41,18 @@ Directly aligned with `G:\ZetaVPN\frontend\assets\css\zeta.css`:
 
 ## 4. Isolated & Idle-Friendly Server Architecture
 Designed so a production VPS (even a 1 GB RAM box running ZetaVPN) experiences **near-zero overhead**:
-1. **Separate Port & Directory:** `/opt/cyberguard` on port `2098` (ZetaVPN stays untouched on `2096`).
-2. **Systemd Resource Caps (`deploy/cyberguard.service`):**
+1. **Separate Port & Directory:** `/opt/zega-guard` on port `2098` (ZetaVPN stays untouched on `2096`).
+2. **Systemd Resource Caps (`deploy/zega-guard.service`):**
    - `MemoryMax=128M`, `MemoryHigh=80M`
    - `CPUQuota=15%`, `Nice=10`, `IOSchedulingClass=idle`
-   - `PrivateTmp=true`, `ProtectSystem=strict`, `NoNewPrivileges=true`, `ReadWritePaths=/opt/cyberguard/data`
+   - `PrivateTmp=true`, `ProtectSystem=strict`, `NoNewPrivileges=true`, `ReadWritePaths=/opt/zega-guard/data`
 3. **Idle-First Workers:**
    - **Incremental Log Watcher:** Stores `(inode, byte_offset)` in memory; wakes every `5s` only to read newly appended bytes (handles log rotation automatically).
    - **Outbound Telegram Poller:** Single daemon thread using blocking HTTP long-polling (`timeout=25s` on `api.telegram.org`) — consumes **0% CPU** while waiting for a message.
    - **Dead-Man's Switch:** `threading.Event.wait(60)` — consumes **0% CPU**.
 4. **Non-Destructive Firewall Isolation:**
    - Never flushes `iptables` or resets `ufw`.
-   - Manages only a dedicated `CYBERGUARD_LOCK` chain (or targeted `ufw` rules) for protected ports.
+   - Manages only a dedicated `ZEGA_GUARD_LOCK` chain (or targeted `ufw` rules) for protected ports.
 
 ---
 
@@ -100,12 +100,12 @@ Every network topology stored in SQLite (`hosts` + `links`) forms a formal 5-tup
 - Any other IP gets immediate `403 Forbidden` + automatic `Unauthorized Access` incident logged in SQLite.
 
 ### Layer 2: Kernel Firewall Enforcement (`backend/firewall.py`)
-- When `CYBERGUARD_ENFORCE=1` on Linux, applies dedicated `CYBERGUARD_LOCK` `iptables`/`ufw` rules so non-whitelisted IPs **cannot even complete a TCP handshake** on protected ports.
+- When `ZEGA_GUARD_ENFORCE=1` on Linux, applies dedicated `ZEGA_GUARD_LOCK` `iptables`/`ufw` rules so non-whitelisted IPs **cannot even complete a TCP handshake** on protected ports.
 - On Windows / Advisory mode, generates exact copyable `ufw`, `iptables`, and `netsh` commands.
 
 ### Layer 3: 60-Second Dead-Man's Switch
 - Enabling Single-IP Lockdown starts a 60s confirmation timer (`pending_confirm_until`).
-- Admin clicks **"Confirm Access"** in the Web Dashboard. If not confirmed within 60s, CyberGuard **automatically rolls back** the lockdown so an accidental typo never locks the server!
+- Admin clicks **"Confirm Access"** in the Web Dashboard. If not confirmed within 60s, Zega Guard **automatically rolls back** the lockdown so an accidental typo never locks the server!
 
 ### Layer 4: Outbound Telegram Recovery Bot (Web-Dashboard Configured & Strictly Admin-Only)
 - **Why it works when 100% inbound TCP is locked:** Outbound HTTPS polling (`api.telegram.org`) still works even when all inbound ports are `DROP`ped!
@@ -119,11 +119,11 @@ Every network topology stored in SQLite (`hosts` + `links`) forms a formal 5-tup
   1. Admin sends `/login <username> <password>` (rate-limited: 5 attempts / 15 min).
   2. Bot verifies PBKDF2 hash and opens a 15-minute authenticated Telegram session.
   3. Admin can run:
-     - `/allow <NEW_IP>` — updates `whitelist_ip` in SQLite + updates kernel `CYBERGUARD_LOCK` firewall!
+     - `/allow <NEW_IP>` — updates `whitelist_ip` in SQLite + updates kernel `ZEGA_GUARD_LOCK` firewall!
      - `/unlock` — disables Single-IP Lockdown immediately.
      - `/status` — returns current lockdown state, active whitelist IP, and top incidents.
      - `/logout` — ends Telegram session.
-- **Last-Resort Out-of-Band CLI:** `sudo cyberguard-cli unlock` / `sudo cyberguard-cli allow <IP>` via VPS provider Web VNC console.
+- **Last-Resort Out-of-Band CLI:** `sudo zega-cli unlock` / `sudo zega-cli allow <IP>` via VPS provider Web VNC console.
 
 ---
 
@@ -145,5 +145,5 @@ Every network topology stored in SQLite (`hosts` + `links`) forms a formal 5-tup
 - **Phase 1 — Core DB, Auth & Zero-Trust Middleware:** `backend/database.py`, `backend/auth.py`, `backend/zero_trust.py`, `backend/main.py` skeleton + unit tests.
 - **Phase 2 — Real Log Parser & 4-Algorithm AI Search Engine:** `backend/log_parser.py`, `backend/ai_search.py` (SearchProblem, BFS, DFS, UCS, A\*, Optimal Cut, SVG) + admissibility & parser tests.
 - **Phase 3 — Outbound Telegram Recovery Bot & Firewall Controller:** `backend/telegram_bot.py` (silent-ignore + PBKDF2 `/login` + `/allow` + `/unlock`), `backend/firewall.py`, `backend/remediation.py` + unit tests.
-- **Phase 4 — ZetaVPN-Themed Build-Free SPA Frontend:** `frontend/index.html`, `frontend/assets/css/cyberguard.css`, `frontend/assets/js/api.js`, `frontend/assets/js/app.js` (6 clean tabs).
-- **Phase 5 — VPS Deployment, Sample Data & Full Verification:** `deploy/install.sh`, `deploy/cyberguard.service`, `bin/cyberguard-cli`, `sample_logs/`, `requirements.txt`, `run.py`, full `unittest` + FastAPI `TestClient` verification.
+- **Phase 4 — ZetaVPN-Themed Build-Free SPA Frontend:** `frontend/index.html`, `frontend/assets/css/zega-guard.css`, `frontend/assets/js/api.js`, `frontend/assets/js/app.js` (6 clean tabs).
+- **Phase 5 — VPS Deployment, Sample Data & Full Verification:** `deploy/install.sh`, `deploy/zega-guard.service`, `bin/zega-cli`, `sample_logs/`, `requirements.txt`, `run.py`, full `unittest` + FastAPI `TestClient` verification.

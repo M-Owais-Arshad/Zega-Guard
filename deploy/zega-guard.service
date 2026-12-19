@@ -1,18 +1,18 @@
 [Unit]
-Description=CyberGuard Enterprise
+Description=Zega Guard Enterprise
 After=network.target
 
 [Service]
 Type=simple
-User=cyberguard
-Group=cyberguard
+User=zega-guard
+Group=zega-guard
 SupplementaryGroups=adm
-WorkingDirectory=/opt/cyberguard
+WorkingDirectory=/opt/zega-guard
 Environment=PYTHONDONTWRITEBYTECODE=1
-Environment=CYBERGUARD_DB=/opt/cyberguard/data/cyberguard.db
-Environment=CYBERGUARD_ENFORCE=0
-EnvironmentFile=-/etc/cyberguard/cyberguard.env
-ExecStart=/opt/cyberguard/.venv/bin/python /opt/cyberguard/run.py
+Environment=ZEGA_GUARD_DB=/opt/zega-guard/data/zega-guard.db
+Environment=ZEGA_GUARD_ENFORCE=0
+EnvironmentFile=-/etc/zega-guard/zega-guard.env
+ExecStart=/opt/zega-guard/.venv/bin/python /opt/zega-guard/run.py
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=45
@@ -26,7 +26,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 NoNewPrivileges=true
-ReadWritePaths=/opt/cyberguard/data
+ReadWritePaths=/opt/zega-guard/data
 CapabilityBoundingSet=
 
 [Install]
