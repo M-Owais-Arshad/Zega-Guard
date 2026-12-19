@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from backend.database import Database, ROOT
 from backend.firewall import Firewall
@@ -181,3 +182,28 @@ class ConsoleTest(unittest.TestCase):
         self.assertFalse(exists)
         self.assertEqual(jumps, [])
         self.assertEqual(entries, [])
+
+    def test_access_firewall_rollback_audit_and_serve_invalid_json(self):
+        import io
+        from backend.firewall import serve
+        from backend.zero_trust import Access
+
+        class FailingFirewall:
+            def apply(self, policy, before=None):
+                raise RuntimeError("boom")
+
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "rollback.db")
+            db.initialize()
+            access = Access(db, firewall=FailingFirewall())
+            with self.assertRaises(RuntimeError):
+                access.set(access.policy(True, "198.51.100.7", enforce=True), "admin", "127.0.0.1")
+            with db.connect() as conn:
+                row = conn.execute("SELECT event_action FROM audit_logs WHERE event_action='access.firewall_rollback'").fetchone()
+            self.assertIsNotNone(row)
+
+        fake_stdin = io.TextIOWrapper(io.BytesIO(b"not-json\n"))
+        fake_stdout = io.StringIO()
+        with patch("sys.stdin", fake_stdin), patch("sys.stdout", fake_stdout):
+            self.assertEqual(serve(), 1)
+        self.assertEqual(fake_stdout.getvalue(), "error\n")

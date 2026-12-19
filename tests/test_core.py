@@ -202,3 +202,21 @@ class CoreApiTest(AppCase):
                 denied = client.get("/api/system/health", headers={"X-Forwarded-For": "not-an-ip"})
                 self.assertEqual(denied.status_code, 403)
                 self.assertEqual(denied.headers.get("X-Content-Type-Options"), "nosniff")
+
+    def test_protected_routes_require_auth(self):
+        checks = (
+            ("GET", "/api/auth/me"),
+            ("GET", "/api/overview"),
+            ("GET", "/api/incidents"),
+            ("GET", "/api/topology/hosts"),
+            ("GET", "/api/topology/links"),
+            ("GET", "/api/access/config"),
+            ("GET", "/api/telegram/config"),
+            ("GET", "/api/audit"),
+            ("GET", "/api/reports/export"),
+            ("POST", "/api/ai/auto-triage"),
+        )
+        for method, path in checks:
+            with self.subTest(method=method, path=path):
+                response = self.client.request(method, path)
+                self.assertEqual(response.status_code, 401)

@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, Request
 
 from .database import audit, utcnow
 
-ITERATIONS = 310_000
+ITERATIONS = 600_000
 MIN_ITERATIONS = 100_000
 MAX_ITERATIONS = 2_000_000
 

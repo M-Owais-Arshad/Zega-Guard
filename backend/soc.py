@@ -281,7 +281,9 @@ def _search(payload, algorithms, db):
               item["hops"] if item["found"] else -1, item["total_cost"] if item["found"] else -1,
               item["nodes_expanded"], item["execution_time_ms"]) for item in results),
         )
-    return {"results": results, "blast_radius": radius, "svg": render_svg(nodes, edges, results[0]["path"]),
+    highlight = next((item["path"] for item in results if item["algorithm"] == "astar" and item["found"]),
+                     results[0]["path"])
+    return {"results": results, "blast_radius": radius, "svg": render_svg(nodes, edges, highlight),
             "formulation": problem.describe(payload.start_host, payload.goal_host)}
 
 

@@ -77,15 +77,17 @@ def parse_line(line):
 
 class Detector:
     def __init__(self):
-        self.windows = OrderedDict()
+        self.ssh_windows = OrderedDict()
+        self.web_windows = OrderedDict()
         self._lock = threading.Lock()
 
     def _burst(self, key, when, threshold):
+        bucket = self.ssh_windows if key[0] == "ssh" else self.web_windows
         with self._lock:
-            stamps = self.windows.setdefault(key, deque(maxlen=threshold))
-            self.windows.move_to_end(key)
-            if len(self.windows) > 4096:
-                self.windows.popitem(last=False)
+            stamps = bucket.setdefault(key, deque(maxlen=threshold))
+            bucket.move_to_end(key)
+            if len(bucket) > 4096:
+                bucket.popitem(last=False)
             if stamps and when < stamps[-1] - 120:
                 return False
             values = sorted((*stamps, when))

@@ -92,3 +92,20 @@ Consolidated remediation tracked in [brain/AUDIT_REMEDIATION_LEDGER.md](../brain
 - **Full Chrome-Enabled Test Suite:** `python -B -m unittest discover -s tests -v` (`CYBERGUARD_BROWSER_TEST=1`) ran **35 tests in 47.420 seconds**. Result: **OK** (**0 failures, 0 errors, 0 skips**).
 - **New Regression Coverage:** Installer contextmanager/PYTHONPATH/stdin-JSON safety, firewall helper `CYBERGUARD_ENFORCE=1` and unmatched-quote `shlex` resilience, SSH IP-spoofing defense, double-URL-encoding bypass fix, Feb 29 leap-year syslog parsing, Telegram token authenticated encryption at rest, forward clock-skew `-15s` tolerance, `bool` timestamp rejection, multi-hop XFF parsing, and security headers on `403`/`413`.
 - **Remaining Open Gates:** Live Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) require an authorized Debian/Ubuntu VPS and configured Telegram bot.
+
+## v2 Audit Remediation Verification — 2026-12-19
+
+Follow-up remediation tracked in [brain/AUDIT_REMEDIATION_LEDGER.md](../brain/AUDIT_REMEDIATION_LEDGER.md) (`AUD-V2-1` through `AUD-V2-9`) across all 3 second-round independent cold-start audits (88/100, 81/100, 85/100).
+
+- **Verified v2 Fixes:**
+  - `backend/firewall.py`: Replaced `_check_peer_credentials()` with `_read_policy_line()` using `with sock:`, `SO_PEERCRED`, `sock.makefile("rb")`, and `sock.settimeout(None)` cleanup; `serve()` invokes `Firewall(enabled=True).apply(policy)`.
+  - `deploy/cyberguard-firewall@.service`: Removed overridden `Environment=CYBERGUARD_ENFORCE=1` line (`EnvironmentFile=` takes precedence in `systemd.exec(5)`).
+  - `.github/workflows/ci.yml`: Moved `bin/cyberguard-cli` from `bash -n` to `python -m py_compile`.
+  - `deploy/install.sh`: Passes `ZEGA_U`/`ZEGA_P` via subshell environment variables into stdin JSON (no `sys.argv[2]` exposure), brackets IPv6 literals for health check and portal URLs, and removes redundant `pip install --upgrade pip`.
+  - `backend/telegram_bot.py`: Added `_KEY_LOCK`, atomic `O_CREAT | O_EXCL | O_WRONLY | O_BINARY` key creation (`O_BINARY` fixes Windows `\n`→`\r\n` 33-byte key bug), optional `CYBERGUARD_KEY_FILE`, and HMAC-SHA256 domain-separated `enc_key`/`mac_key` subkeys.
+  - `backend/zero_trust.py`: Added `self._policy_lock` serializing `set()`/`rollback()` and `access.firewall_rollback` audit logging on firewall apply failure.
+  - `backend/auth.py`, `backend/log_parser.py`, `backend/soc.py`, `PROJECT_HANDOFF_GUIDE.md`, `AGENTS.md`: Raised PBKDF2 `ITERATIONS = 600_000`, split `Detector` burst dicts into `ssh_windows`/`web_windows` (4096 cap each), highlighted optimal A\* path in `/api/ai/compare` SVG, and replaced local `file:///g:/...` links with relative paths.
+- **Syntax & Hygiene:** `py_compile` passed on **18 files** (`run.py`, `bin/cyberguard-cli`, `backend/*.py`, `tests/*.py`); `node --check` passed on `api.js`, `app.js`, `topology.js`; LF check passed on `install.sh`, `deploy/install.sh`, `cyberguard.service`, `cyberguard-firewall@.service`, `bin/cyberguard-cli`; `bash -n` passed on `install.sh` and `deploy/install.sh`.
+- **Full Chrome-Enabled Test Suite:** `python -B -m unittest discover -s tests -v` (`CYBERGUARD_BROWSER_TEST=1`) ran **38 tests in 63.128 seconds**. Result: **OK** (**0 failures, 0 errors, 0 skips**).
+- **New Regression Coverage:** CI check assertion (`test_ci_checks_cli_with_python_not_bash`), installer env-var/IPv6-bracket assertions, 10-route unauthenticated `401` sweep (`test_protected_routes_require_auth`), `access.firewall_rollback` audit logging + `serve()` invalid JSON handling (`test_access_firewall_rollback_audit_and_serve_invalid_json`).
+- **Remaining Open Gates:** Live Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) remain open pending an authorized Debian/Ubuntu VPS and live Telegram bot.

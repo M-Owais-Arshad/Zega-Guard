@@ -37,4 +37,13 @@
 | AUD-L2 | LOW | `topology.js` unclamped `fit()` scale & `exitPoint()` div-by-zero | `frontend/assets/js/topology.js` | FIXED | `Math.max(0.12, ...)` + zero-denom guard |
 | AUD-L3 | LOW | Missing `LICENSE`, `.env.example`, GitHub Actions CI | Repo root, `.github/workflows/ci.yml` | FIXED | MIT `LICENSE`, `.env.example`, `ci.yml` |
 | AUD-L4 | LOW | False-green `test_deploy.py` & missing regression tests | `tests/*.py` | FIXED | Added installer, spoof, encoding, skew, encryption, headers tests |
+| AUD-V2-1 | CRITICAL | `_check_peer_credentials()` `O_NONBLOCK`/fd leak regression on Unix sockets | `backend/firewall.py` | FIXED | Replaced with `_read_policy_line()` using `with sock:` + `sock.makefile("rb")` + `settimeout(None)` + `Firewall(enabled=True)` |
+| AUD-V2-2 | HIGH | `EnvironmentFile=` overrides `Environment=CYBERGUARD_ENFORCE=1` in systemd | `deploy/cyberguard-firewall@.service` | FIXED | Removed `Environment=CYBERGUARD_ENFORCE=1`; `serve()` enforces `enabled=True` directly |
+| AUD-V2-3 | HIGH | CI ran `bash -n` on Python script `bin/cyberguard-cli` | `.github/workflows/ci.yml` | FIXED | Moved `bin/cyberguard-cli` to `python -m py_compile` |
+| AUD-V2-4 | MEDIUM | Installer passed admin password in `sys.argv[2]` + unbracketed IPv6 URLs + redundant pip upgrade | `deploy/install.sh` | FIXED | Uses subshell env vars into stdin JSON, brackets IPv6 literals, drops `pip install --upgrade pip` |
+| AUD-V2-5 | MEDIUM | Telegram `.secret.key` non-atomic creation & shared enc/mac key | `backend/telegram_bot.py` | FIXED | `_KEY_LOCK`, `O_CREAT \| O_EXCL`, optional `CYBERGUARD_KEY_FILE`, HMAC-SHA256 domain-separated subkeys |
+| AUD-V2-6 | MEDIUM | `Access.set()`/`rollback()` concurrent apply race & missing rollback audit row | `backend/zero_trust.py` | FIXED | Added `self._policy_lock` + `access.firewall_rollback` audit event |
+| AUD-V2-7 | LOW | PBKDF2 below OWASP 600k baseline | `backend/auth.py` | FIXED | Raised `ITERATIONS = 600_000` |
+| AUD-V2-8 | LOW | Shared burst LRU evicted SSH tracking during web scans | `backend/log_parser.py` | FIXED | Split into `ssh_windows` and `web_windows` (4096 cap each) |
+| AUD-V2-9 | LOW | `/api/ai/compare` SVG highlighted BFS instead of A\* & local `file:///g:/...` links | `backend/soc.py`, `PROJECT_HANDOFF_GUIDE.md`, `AGENTS.md` | FIXED | Highlights optimal A\* path when found; converted links to relative paths |
 | AUD-O1 | OPEN | Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) | Live VPS | OPEN | Requires authorized Debian/Ubuntu VPS + live Telegram bot |

@@ -1,6 +1,6 @@
 # CyberGuard Enterprise — Master Agentic Control Rules
 
-All AI coding agents operating in `g:\AI Lab Project\AI LAB Project` MUST obey these non-negotiable guardrails:
+All AI coding agents operating in this repository MUST obey these non-negotiable guardrails:
 
 1. **Read Source-of-Truth First:** Before writing or modifying any code, read `brain/godfather_masterplan.md`, `brain/architecture.md`, `brain/db_schema.sql`, and `docs/API_SPEC.md`.
 2. **Production Real-World Scope:** CyberGuard Enterprise is a real-world production SOC, Log Analyzer, Zero-Trust Single-IP Lockdown, Outbound Telegram Recovery, and AI Attack-Path Platform — NOT a random toy simulation.

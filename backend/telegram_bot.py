@@ -7,30 +7,52 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
+from pathlib import Path
 
 from .auth import RateLimit, verify_password
 
 TOKEN = re.compile(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,100}\Z")
 ENC_PREFIX = "enc:v1:"
+_KEY_LOCK = threading.Lock()
+
+
+def _key_path(db_path):
+    override = os.getenv("CYBERGUARD_KEY_FILE", "").strip()
+    return Path(override) if override else db_path.parent / ".secret.key"
 
 
 def _load_key(db_path):
-    key_path = db_path.parent / ".secret.key"
-    if key_path.is_file():
-        raw = key_path.read_bytes()
-        if len(raw) == 32:
-            return raw
-    key = secrets.token_bytes(32)
-    key_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(key_path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
-    try:
-        os.write(fd, key)
-    finally:
-        os.close(fd)
-    if os.name == "posix":
-        key_path.chmod(0o600)
-    return key
+    key_path = _key_path(db_path)
+    with _KEY_LOCK:
+        if key_path.is_file():
+            raw = key_path.read_bytes()
+            if len(raw) == 32:
+                return raw
+        key = secrets.token_bytes(32)
+        key_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            fd = os.open(key_path, flags, 0o600)
+        except FileExistsError:
+            raw = key_path.read_bytes()
+            if len(raw) == 32:
+                return raw
+            raise RuntimeError("Existing Telegram secret key file is invalid")
+        try:
+            os.write(fd, key)
+        finally:
+            os.close(fd)
+        if os.name == "posix":
+            key_path.chmod(0o600)
+        return key
+
+
+def _subkeys(master):
+    enc_key = hmac.new(master, b"zega-guard:enc:v1", hashlib.sha256).digest()
+    mac_key = hmac.new(master, b"zega-guard:mac:v1", hashlib.sha256).digest()
+    return enc_key, mac_key
 
 
 def _keystream(key, nonce, length):
@@ -47,12 +69,12 @@ def encrypt_token(db, token):
         return ""
     if token.startswith(ENC_PREFIX):
         return token
-    key = _load_key(db.path)
+    enc_key, mac_key = _subkeys(_load_key(db.path))
     nonce = secrets.token_bytes(16)
     plain = token.encode("utf-8")
-    stream = _keystream(key, nonce, len(plain))
+    stream = _keystream(enc_key, nonce, len(plain))
     cipher = bytes(a ^ b for a, b in zip(plain, stream))
-    tag = hmac.new(key, nonce + cipher, hashlib.sha256).digest()
+    tag = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()
     return ENC_PREFIX + base64.urlsafe_b64encode(nonce + tag + cipher).decode("ascii")
 
 
@@ -66,11 +88,11 @@ def decrypt_token(db, stored):
         if len(raw) < 48:
             return ""
         nonce, tag, cipher = raw[:16], raw[16:48], raw[48:]
-        key = _load_key(db.path)
-        expected = hmac.new(key, nonce + cipher, hashlib.sha256).digest()
+        enc_key, mac_key = _subkeys(_load_key(db.path))
+        expected = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()
         if not hmac.compare_digest(tag, expected):
             return ""
-        stream = _keystream(key, nonce, len(cipher))
+        stream = _keystream(enc_key, nonce, len(cipher))
         return bytes(a ^ b for a, b in zip(cipher, stream)).decode("utf-8")
     except (OSError, ValueError, UnicodeDecodeError):
         return ""

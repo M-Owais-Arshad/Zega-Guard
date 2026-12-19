@@ -8,13 +8,13 @@
 
 Before planning or implementing any code, read these files in exact order:
 1. [AGENTS.md](AGENTS.md), the [progress ledger](brain/PROGRESS_LEDGER.md), and [Rule 04](rules/04-progress-ledger.md) — Master guardrails, current work, and phase verification.
-2. [rules/01-anti-hallucination.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/rules/01-anti-hallucination.md), [rules/02-resource-isolation.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/rules/02-resource-isolation.md), [rules/03-security-and-zero-trust.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/rules/03-security-and-zero-trust.md).
-3. [brain/godfather_masterplan.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/brain/godfather_masterplan.md) — The complete 10-section, 100/100 technical & product blueprint.
-4. [brain/db_schema.sql](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/brain/db_schema.sql) — Exact 10-table SQLite WAL DDL.
-5. [brain/design_system.md](file:///g:/AI%20Lab Project/AI LAB Project/brain/design_system.md) (and reference `G:\ZetaVPN\frontend\assets\css\zeta.css` if accessible) — Exact ZetaVPN Stealth Carbon dark theme tokens and GPU performance rules.
-6. [docs/API_SPEC.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/docs/API_SPEC.md) — Exact FastAPI REST contract.
-7. [agents/agent_roles.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/agents/agent_roles.md) & [agents/agent_constraints.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/agents/agent_constraints.md) — Module ownership boundaries.
-8. [workflows/phase-1-core-db-auth-zerotrust.md](file:///g:/AI%20Lab%20Project/AI%20LAB%20Project/workflows/phase-1-core-db-auth-zerotrust.md) through `phase-5-vps-deploy-and-verification.md`.
+2. [rules/01-anti-hallucination.md](rules/01-anti-hallucination.md), [rules/02-resource-isolation.md](rules/02-resource-isolation.md), [rules/03-security-and-zero-trust.md](rules/03-security-and-zero-trust.md).
+3. [brain/godfather_masterplan.md](brain/godfather_masterplan.md) — The complete 10-section, 100/100 technical & product blueprint.
+4. [brain/db_schema.sql](brain/db_schema.sql) — Exact 10-table SQLite WAL DDL.
+5. [brain/design_system.md](brain/design_system.md) — Exact ZetaVPN Stealth Carbon dark theme tokens and GPU performance rules.
+6. [docs/API_SPEC.md](docs/API_SPEC.md) — Exact FastAPI REST contract.
+7. [agents/agent_roles.md](agents/agent_roles.md) & [agents/agent_constraints.md](agents/agent_constraints.md) — Module ownership boundaries.
+8. [workflows/phase-1-core-db-auth-zerotrust.md](workflows/phase-1-core-db-auth-zerotrust.md) through `phase-5-vps-deploy-and-verification.md`.
 9. Project-specific skills in `.agents/skills/cyberguard-ai-search/`, `cyberguard-zero-trust/`, `cyberguard-zeta-ui/`, `cyberguard-vps-ops/`.
 
 ---

@@ -143,33 +143,36 @@ class Firewall:
             self.apply(state)
 
 
-def _check_peer_credentials():
-    """Defense-in-depth SO_PEERCRED check when invoked via systemd Unix socket on Linux."""
-    if not sys.platform.startswith("linux"):
-        return
-    try:
-        sock = socket.fromfd(sys.stdin.fileno(), socket.AF_UNIX, socket.SOCK_STREAM)
-    except OSError:
-        return
-    try:
-        sock.settimeout(5)
-        if hasattr(socket, "SO_PEERCRED"):
-            import grp
-            import pwd
-            import struct
-            creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-            _, uid, gid = struct.unpack("3i", creds)
-            allowed_uids = {0}
-            allowed_gids = {0}
+def _read_policy_line():
+    """Read one JSON policy line, enforcing SO_PEERCRED and a 5s timeout on Unix sockets."""
+    if sys.platform.startswith("linux"):
+        try:
+            sock = socket.fromfd(sys.stdin.fileno(), socket.AF_UNIX, socket.SOCK_STREAM)
+        except OSError:
+            return sys.stdin.buffer.readline(512)
+        with sock:
+            sock.settimeout(5)
             try:
-                allowed_uids.add(pwd.getpwnam("cyberguard").pw_uid)
-                allowed_gids.add(grp.getgrnam("cyberguard").gr_gid)
-            except KeyError:
-                pass
-            if uid not in allowed_uids and gid not in allowed_gids:
-                raise PermissionError("Unauthorized firewall socket peer")
-    finally:
-        sock.detach()
+                if hasattr(socket, "SO_PEERCRED"):
+                    import grp
+                    import pwd
+                    import struct
+                    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+                    _, uid, gid = struct.unpack("3i", creds)
+                    allowed_uids = {0}
+                    allowed_gids = {0}
+                    try:
+                        allowed_uids.add(pwd.getpwnam("cyberguard").pw_uid)
+                        allowed_gids.add(grp.getgrnam("cyberguard").gr_gid)
+                    except KeyError:
+                        pass
+                    if uid not in allowed_uids and gid not in allowed_gids:
+                        raise PermissionError("Unauthorized firewall socket peer")
+                with sock.makefile("rb") as stream:
+                    return stream.readline(512)
+            finally:
+                sock.settimeout(None)
+    return sys.stdin.buffer.readline(512)
 
 
 def serve():
@@ -177,15 +180,15 @@ def serve():
     from .zero_trust import Access
 
     try:
-        _check_peer_credentials()
-        data = json.loads(sys.stdin.buffer.readline(512))
+        raw = _read_policy_line()
+        data = json.loads(raw)
         if type(data["lockdown_enabled"]) is not int or data["lockdown_enabled"] not in (0, 1):
             raise ValueError("Invalid lockdown setting")
         if type(data["enforce_kernel"]) is not int or data["enforce_kernel"] not in (0, 1):
             raise ValueError("Invalid firewall setting")
         policy = Access.policy(data["lockdown_enabled"], data["whitelist_ip"], data["backup_ip"],
                                data["enforce_kernel"])
-        Firewall().apply(policy)
+        Firewall(enabled=True).apply(policy)
     except (KeyError, TypeError, ValueError, RuntimeError, OSError):
         print("error", flush=True)
         return 1
