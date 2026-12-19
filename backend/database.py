@@ -59,6 +59,8 @@ class Database:
 
     def initialize(self):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "posix":
+            self.path.parent.chmod(0o700)
         descriptor = os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600)
         os.close(descriptor)
         if os.name == "posix":
@@ -74,10 +76,16 @@ class Database:
             if "source_kind" not in incident_columns:
                 conn.execute("ALTER TABLE incidents ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'legacy'")
                 conn.execute("UPDATE incidents SET source_kind='system' WHERE source_log IN ('access','auth')")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_incidents_scope_id ON incidents(source_kind, id DESC)")
             new = conn.execute("INSERT OR IGNORE INTO access_config(id,updated_at) VALUES (1,?)", (utcnow(),))
             conn.execute("INSERT OR IGNORE INTO telegram_config(id,updated_at) VALUES (1,?)", (utcnow(),))
             if new.rowcount and not conn.execute("SELECT 1 FROM hosts LIMIT 1").fetchone():
                 seed_topology(conn)
             conn.commit()
+            if os.name == "posix":
+                for suffix in ("-wal", "-shm"):
+                    sidecar = Path(f"{self.path}{suffix}")
+                    if sidecar.exists():
+                        sidecar.chmod(0o600)
         finally:
             conn.close()

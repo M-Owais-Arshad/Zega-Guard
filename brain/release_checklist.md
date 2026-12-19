@@ -1,6 +1,7 @@
 # Release Checklist
 
-- [ ] Phases 1–5 complete in the [ledger](PROGRESS_LEDGER.md), with all closure checks recorded
-- [ ] `python -m unittest discover -s tests -v` 100% pass
-- [ ] `deploy/install.sh`, `deploy/cyberguard.service`, and `bin/cyberguard-cli` verified
-- [ ] Real-format log fixtures verified through ingestion and defensive detection
+- [x] Phase 1–4 workflows complete and verified
+- [x] All 3-audit BLOCKER, CRITICAL, HIGH, and MEDIUM code findings remediated (`brain/AUDIT_REMEDIATION_LEDGER.md`)
+- [x] `LICENSE`, `.env.example`, and `.github/workflows/ci.yml` present
+- [x] `python -B -m unittest discover -s tests -v` (Chrome-enabled) passing
+- [ ] Live Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) verified on authorized Debian/Ubuntu server

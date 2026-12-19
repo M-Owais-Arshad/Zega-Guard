@@ -1,3 +1,4 @@
+import os
 import re
 from ipaddress import ip_address
 from html import escape
@@ -9,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Admin, hash_password
 from .database import audit, utcnow
-from .telegram_bot import TOKEN, TelegramBot
+from .telegram_bot import TOKEN, TelegramBot, decrypt_token, encrypt_token
 from .zero_trust import normalize_ip
 
 router = APIRouter(prefix="/api")
@@ -32,11 +33,12 @@ class TelegramInput(BaseModel):
 
 def advisory(platform, source):
     ip = normalize_ip(source)
+    port = os.getenv("CYBERGUARD_PORT") or os.getenv("CYBERGUARD_PORTS", "2098").split(",")[0].strip() or "2098"
     if platform == "iptables":
         tool = "iptables" if ip_address(ip).version == 4 else "ip6tables"
         return f"sudo {tool} -S CYBERGUARD_LOCK\nReview protected-port access from {ip} in the displayed rules."
     if platform == "ufw":
-        return f"sudo ufw deny proto tcp from {ip} to any port 2098"
+        return f"sudo ufw deny proto tcp from {ip} to any port {port}"
     if platform == "netsh":
         return f"netsh advfirewall firewall add rule name=CyberGuard-{ip} dir=in action=block remoteip={ip}"
     prefix = 32 if ip_address(ip).version == 4 else 128
@@ -83,18 +85,21 @@ def update_telegram(payload: TelegramInput, request: Request, user: Admin):
     password_hash = hash_password(payload.password) if payload.password else None
     with request.app.state.db.connect(write=True) as conn:
         config = dict(conn.execute("SELECT * FROM telegram_config WHERE id=1").fetchone())
-        token = config["bot_token"] if payload.token is None else payload.token
+        existing_plain = decrypt_token(request.app.state.db, config["bot_token"])
+        token = existing_plain if payload.token is None else payload.token
         encoded = password_hash or config["bot_password_hash"]
         if payload.enabled and not all((token, payload.admin_chat_id, payload.bot_username, encoded)):
             raise HTTPException(400, "Configure token, private Chat ID, username, and password before enabling recovery")
+        stored_token = encrypt_token(request.app.state.db, token)
         conn.execute(
             "UPDATE telegram_config SET enabled=?,bot_token=?,admin_chat_id=?,bot_username=?,bot_password_hash=?,"
             "session_ttl_minutes=?,updated_at=? WHERE id=1",
-            (int(payload.enabled), token, payload.admin_chat_id, payload.bot_username, encoded,
+            (int(payload.enabled), stored_token, payload.admin_chat_id, payload.bot_username, encoded,
              payload.session_ttl_minutes, utcnow()),
         )
         audit(conn, user["username"], request.state.client_ip, "telegram.update", {"enabled": payload.enabled})
         updated = dict(conn.execute("SELECT * FROM telegram_config WHERE id=1").fetchone())
+        updated["bot_token"] = token
     return TelegramBot.public(updated)
 
 

@@ -7,6 +7,7 @@ User=root
 WorkingDirectory=/opt/cyberguard
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/cyberguard/cyberguard.env
+Environment=CYBERGUARD_ENFORCE=1
 ExecStart=/opt/cyberguard/.venv/bin/python -m backend.firewall
 StandardInput=socket
 StandardOutput=socket

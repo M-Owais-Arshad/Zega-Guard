@@ -811,9 +811,12 @@ listen($("login-form"), "submit", async () => {
   await enter(user);
 }, $("login-message"));
 listen($("logout"), "click", async () => {
-  await api("/auth/logout", { method: "POST" });
-  setToken("");
-  showLogin();
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } finally {
+    setToken("");
+    showLogin();
+  }
 });
 document.addEventListener("session-expired", () => showLogin("Session expired. Sign in again."));
 document.addEventListener("service-connection", event => {

@@ -9,14 +9,31 @@ SOURCE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 TARGET_DIR="/opt/cyberguard"
 ENV_DIR="/etc/cyberguard"
 ENV_FILE="$ENV_DIR/cyberguard.env"
-ZEGA_HOST="${ZEGA_HOST:-0.0.0.0}"
+ZEGA_HOST="${ZEGA_HOST:-127.0.0.1}"
 ZEGA_PORT="${ZEGA_PORT:-2098}"
+ZEGA_OPEN_UFW="${ZEGA_OPEN_UFW:-0}"
 ZEGA_ADMIN_USERNAME="${ZEGA_ADMIN_USERNAME:-admin}"
 ZEGA_ADMIN_PASSWORD="${ZEGA_ADMIN_PASSWORD:-}"
 
 log()  { printf '[zega-guard] %s\n' "$*"; }
 warn() { printf '[zega-guard][WARN] %s\n' "$*" >&2; }
 die()  { printf '[zega-guard][ERROR] %s\n' "$*" >&2; exit 1; }
+
+validate_inputs() {
+  python3 - "$ZEGA_HOST" "$ZEGA_PORT" <<'PY' || die "Invalid ZEGA_HOST or ZEGA_PORT value."
+import ipaddress, sys
+host, port_str = sys.argv[1], sys.argv[2]
+if any(ch in host for ch in ("\n", "\r", " ", "\t")):
+    raise SystemExit(1)
+ipaddress.ip_address(host)
+port = int(port_str)
+if not (1 <= port <= 65535):
+    raise SystemExit(1)
+PY
+  if [[ "$ZEGA_OPEN_UFW" != "0" && "$ZEGA_OPEN_UFW" != "1" ]]; then
+    die "ZEGA_OPEN_UFW must be 0 or 1."
+  fi
+}
 
 preflight_checks() {
   if [[ "$(id -u)" -ne 0 ]]; then
@@ -102,6 +119,7 @@ install_dependencies() {
 
   python3 -c 'import sys, venv; sys.exit(sys.version_info < (3, 10))' \
     || die "Python 3.10+ with venv module is required after package installation."
+  validate_inputs
 }
 
 deploy_files_and_venv() {
@@ -133,7 +151,7 @@ deploy_files_and_venv() {
   "$TARGET_DIR/.venv/bin/python" -m pip install --quiet --upgrade pip
   "$TARGET_DIR/.venv/bin/python" -m pip install --quiet -r "$TARGET_DIR/requirements.txt"
 
-  "$TARGET_DIR/.venv/bin/python" -c "import fastapi, uvicorn, backend.main" \
+  (cd "$TARGET_DIR" && PYTHONPATH="$TARGET_DIR" "$TARGET_DIR/.venv/bin/python" -c "import fastapi, uvicorn, backend.main") \
     || die "Backend import verification failed inside $TARGET_DIR/.venv."
 
   for link in /usr/local/bin/cyberguard-cli /usr/local/bin/zega-cli; do
@@ -162,9 +180,9 @@ ENV
   install -m 0644 "$SOURCE_DIR/deploy/cyberguard-firewall.socket" /etc/systemd/system/cyberguard-firewall.socket
   install -m 0644 "$SOURCE_DIR/deploy/cyberguard-firewall@.service" /etc/systemd/system/cyberguard-firewall@.service
 
-  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  if [[ "$ZEGA_OPEN_UFW" == "1" ]] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
     ufw allow "${ZEGA_PORT}/tcp" >/dev/null 2>&1 || true
-    log "Allowed TCP port ${ZEGA_PORT} in active UFW."
+    log "Allowed TCP port ${ZEGA_PORT} in active UFW (ZEGA_OPEN_UFW=1)."
   fi
 
   systemctl daemon-reload
@@ -175,16 +193,18 @@ ENV
 
 bootstrap_admin_if_needed() {
   local admin_count
-  admin_count=$(su -s /bin/sh cyberguard -c \
-    "CYBERGUARD_DB='$TARGET_DIR/data/cyberguard.db' '$TARGET_DIR/.venv/bin/python' -c 'from backend.database import Database; db=Database(); db.initialize(); print(db.connect().execute(\"SELECT COUNT(*) FROM users\").fetchone()[0])'")
+  admin_count=$(su -s /bin/sh cyberguard -c "cd '$TARGET_DIR' && PYTHONPATH='$TARGET_DIR' CYBERGUARD_DB='$TARGET_DIR/data/cyberguard.db' '$TARGET_DIR/.venv/bin/python' -c 'from backend.database import Database; db=Database(); db.initialize();
+with db.connect() as conn:
+    print(conn.execute(\"SELECT COUNT(*) FROM users\").fetchone()[0])'")
 
   CREATED_PASSWORD=""
   if [[ "$admin_count" == "0" ]]; then
     if [[ -z "$ZEGA_ADMIN_PASSWORD" ]]; then
       ZEGA_ADMIN_PASSWORD=$("$TARGET_DIR/.venv/bin/python" -c "import secrets; print(secrets.token_urlsafe(14))")
     fi
-    su -s /bin/sh cyberguard -c \
-      "CYBERGUARD_DB='$TARGET_DIR/data/cyberguard.db' ZEGA_U='$ZEGA_ADMIN_USERNAME' ZEGA_P='$ZEGA_ADMIN_PASSWORD' '$TARGET_DIR/.venv/bin/python' -c 'import os; from backend.database import Database; from backend.auth import Auth; db=Database(); db.initialize(); assert Auth(db).bootstrap(os.environ[\"ZEGA_U\"], os.environ[\"ZEGA_P\"])'"
+    python3 -c 'import json, sys; print(json.dumps({"u": sys.argv[1], "p": sys.argv[2]}))' \
+      "$ZEGA_ADMIN_USERNAME" "$ZEGA_ADMIN_PASSWORD" | \
+      su -s /bin/sh cyberguard -c "cd '$TARGET_DIR' && PYTHONPATH='$TARGET_DIR' CYBERGUARD_DB='$TARGET_DIR/data/cyberguard.db' '$TARGET_DIR/.venv/bin/python' -c 'import json, sys; from backend.database import Database; from backend.auth import Auth; data=json.load(sys.stdin); db=Database(); db.initialize(); assert Auth(db).bootstrap(data[\"u\"], data[\"p\"])'"
     CREATED_PASSWORD="$ZEGA_ADMIN_PASSWORD"
     log "Bootstrapped initial administrator '${ZEGA_ADMIN_USERNAME}'."
   else
@@ -193,9 +213,13 @@ bootstrap_admin_if_needed() {
 }
 
 verify_and_print_summary() {
+  local check_host="127.0.0.1"
+  if [[ "$ZEGA_HOST" != "0.0.0.0" && "$ZEGA_HOST" != "::" ]]; then
+    check_host="$ZEGA_HOST"
+  fi
   local healthy=0
   for _ in $(seq 1 15); do
-    if curl -fsS --max-time 2 "http://127.0.0.1:${ZEGA_PORT}/api/system/health" >/dev/null 2>&1; then
+    if curl -fsS --max-time 2 "http://${check_host}:${ZEGA_PORT}/api/system/health" >/dev/null 2>&1; then
       healthy=1
       break
     fi
@@ -204,16 +228,22 @@ verify_and_print_summary() {
 
   if [[ "$healthy" -ne 1 ]]; then
     journalctl -u cyberguard.service -n 30 --no-pager >&2 || true
-    die "Zega Guard health check failed on 127.0.0.1:${ZEGA_PORT}."
+    die "Zega Guard health check failed on ${check_host}:${ZEGA_PORT}."
   fi
 
-  local public_ip
-  public_ip=$(curl -fsS --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo "YOUR_VPS_IP")
+  local display_host="$ZEGA_HOST"
+  if [[ "$ZEGA_HOST" == "0.0.0.0" || "$ZEGA_HOST" == "::" ]]; then
+    display_host=$(curl -fsS --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || echo "YOUR_VPS_IP")
+  fi
 
   printf '\n============================================================\n'
   printf '  Zega Guard Enterprise SOC — Installation Complete!\n'
   printf '============================================================\n'
-  printf '  Portal URL : http://%s:%s/\n' "$public_ip" "$ZEGA_PORT"
+  printf '  Portal URL : http://%s:%s/\n' "$display_host" "$ZEGA_PORT"
+  if [[ "$ZEGA_HOST" == "127.0.0.1" || "$ZEGA_HOST" == "::1" ]]; then
+    printf '  Note       : Bound to loopback. Put behind HTTPS reverse proxy\n'
+    printf '               or SSH tunnel (or pass ZEGA_HOST=0.0.0.0).\n'
+  fi
   if [[ -n "$CREATED_PASSWORD" ]]; then
     printf '  Username   : %s\n' "$ZEGA_ADMIN_USERNAME"
     printf '  Password   : %s\n' "$CREATED_PASSWORD"
@@ -222,7 +252,7 @@ verify_and_print_summary() {
     printf '  Admin Auth : Existing administrator account active\n'
   fi
   printf '  Service    : systemctl status cyberguard\n'
-  printf '  CLI Tools  : sudo cyberguard-cli status | unlock | allow <IP>\n'
+  printf '  CLI Tools  : sudo -u cyberguard cyberguard-cli status | unlock | allow <IP>\n'
   printf '============================================================\n\n'
 }
 

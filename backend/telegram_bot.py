@@ -1,11 +1,79 @@
+import base64
+import hashlib
+import hmac
 import json
 import logging
+import os
 import re
+import secrets
+import sqlite3
 import time
 
 from .auth import RateLimit, verify_password
 
 TOKEN = re.compile(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,100}\Z")
+ENC_PREFIX = "enc:v1:"
+
+
+def _load_key(db_path):
+    key_path = db_path.parent / ".secret.key"
+    if key_path.is_file():
+        raw = key_path.read_bytes()
+        if len(raw) == 32:
+            return raw
+    key = secrets.token_bytes(32)
+    key_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(key_path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, key)
+    finally:
+        os.close(fd)
+    if os.name == "posix":
+        key_path.chmod(0o600)
+    return key
+
+
+def _keystream(key, nonce, length):
+    blocks = bytearray()
+    counter = 0
+    while len(blocks) < length:
+        blocks.extend(hmac.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest())
+        counter += 1
+    return bytes(blocks[:length])
+
+
+def encrypt_token(db, token):
+    if not token:
+        return ""
+    if token.startswith(ENC_PREFIX):
+        return token
+    key = _load_key(db.path)
+    nonce = secrets.token_bytes(16)
+    plain = token.encode("utf-8")
+    stream = _keystream(key, nonce, len(plain))
+    cipher = bytes(a ^ b for a, b in zip(plain, stream))
+    tag = hmac.new(key, nonce + cipher, hashlib.sha256).digest()
+    return ENC_PREFIX + base64.urlsafe_b64encode(nonce + tag + cipher).decode("ascii")
+
+
+def decrypt_token(db, stored):
+    if not stored:
+        return ""
+    if not stored.startswith(ENC_PREFIX):
+        return stored
+    try:
+        raw = base64.urlsafe_b64decode(stored[len(ENC_PREFIX):].encode("ascii"))
+        if len(raw) < 48:
+            return ""
+        nonce, tag, cipher = raw[:16], raw[16:48], raw[48:]
+        key = _load_key(db.path)
+        expected = hmac.new(key, nonce + cipher, hashlib.sha256).digest()
+        if not hmac.compare_digest(tag, expected):
+            return ""
+        stream = _keystream(key, nonce, len(cipher))
+        return bytes(a ^ b for a, b in zip(cipher, stream)).decode("utf-8")
+    except (OSError, ValueError, UnicodeDecodeError):
+        return ""
 
 
 def telegram_call(token, method, payload=None, timeout=8):
@@ -24,8 +92,8 @@ def telegram_call(token, method, payload=None, timeout=8):
         opener = request.build_opener(NoRedirect)
         with opener.open(req, timeout=timeout) as response:
             result = json.loads(response.read(1_048_576))
-    except (OSError, ValueError) as exc:
-        raise RuntimeError("Telegram request failed") from exc
+    except (OSError, ValueError):
+        raise RuntimeError("Telegram request failed") from None
     if not isinstance(result, dict) or not result.get("ok"):
         raise RuntimeError("Telegram request failed")
     return result.get("result")
@@ -42,7 +110,9 @@ class TelegramBot:
 
     def config(self):
         with self.db.connect() as conn:
-            return dict(conn.execute("SELECT * FROM telegram_config WHERE id=1").fetchone())
+            row = dict(conn.execute("SELECT * FROM telegram_config WHERE id=1").fetchone())
+        row["bot_token"] = decrypt_token(self.db, row["bot_token"])
+        return row
 
     @staticmethod
     def public(config):
@@ -60,7 +130,7 @@ class TelegramBot:
         if not config["enabled"] or chat_id != config["admin_chat_id"] or chat.get("type") != "private":
             return None
         timestamp = msg.get("date", 0)
-        if not isinstance(timestamp, int) or not 0 <= time.time() - timestamp <= 120:
+        if type(timestamp) is not int or not -15 <= time.time() - timestamp <= 120:
             return None
         text = msg.get("text", "")
         if not isinstance(text, str) or len(text) > 512:
@@ -70,7 +140,9 @@ class TelegramBot:
             if not self.limit.allow(chat_id):
                 return "Too many login attempts. Try again later."
             username, _, password = argument.partition(" ")
-            if verify_password(password, config["bot_password_hash"]) and username == config["bot_username"]:
+            pw_ok = verify_password(password, config["bot_password_hash"])
+            user_ok = hmac.compare_digest(username.encode("utf-8"), config["bot_username"].encode("utf-8"))
+            if pw_ok and user_ok:
                 self.session = (config["updated_at"], time.monotonic() + config["session_ttl_minutes"] * 60)
                 return "Recovery session active."
             return "Invalid credentials."
@@ -94,7 +166,9 @@ class TelegramBot:
             return f"Lockdown: {'on' if state['lockdown_enabled'] else 'off'}. Primary IP: {state['whitelist_ip'] or 'unset'}."
         if command == "/incidents":
             with self.db.connect() as conn:
-                rows = conn.execute("SELECT event_type,severity FROM incidents ORDER BY id DESC LIMIT 3").fetchall()
+                rows = conn.execute(
+                    "SELECT event_type,severity FROM incidents WHERE source_kind<>'sample' ORDER BY id DESC LIMIT 3"
+                ).fetchall()
             return "\n".join(f"{row['severity']}: {row['event_type']}" for row in rows) or "No incidents recorded."
         return None
 
@@ -103,13 +177,13 @@ class TelegramBot:
         token = None
         delay = 2
         while not self.stop.is_set():
-            config = self.config()
-            if not config["enabled"]:
-                self.stop.wait(5)
-                continue
-            if token != config["bot_token"]:
-                token, offset, self.session = config["bot_token"], 0, None
             try:
+                config = self.config()
+                if not config["enabled"]:
+                    self.stop.wait(5)
+                    continue
+                if token != config["bot_token"]:
+                    token, offset, self.session = config["bot_token"], 0, None
                 updates = self.transport(token, "getUpdates", {"offset": offset, "timeout": 25,
                                          "limit": 25, "allowed_updates": ["message"]}, timeout=30)
                 for update in updates or []:
@@ -118,12 +192,12 @@ class TelegramBot:
                     offset = max(offset, int(update["update_id"]) + 1)
                     try:
                         reply = self.handle(update, config)
-                    except (OSError, RuntimeError):
+                    except (OSError, RuntimeError, sqlite3.Error):
                         reply = "Recovery operation failed. Check the provider console."
                     if reply is not None:
                         self.transport(token, "sendMessage", {"chat_id": config["admin_chat_id"], "text": reply})
                 delay = 2
-            except (RuntimeError, TypeError, ValueError, KeyError):
+            except (RuntimeError, OSError, sqlite3.Error, TypeError, ValueError, KeyError, AttributeError):
                 logging.getLogger(__name__).warning("Telegram recovery polling failed")
                 self.stop.wait(delay)
                 delay = min(30, delay * 2)

@@ -187,3 +187,20 @@ class SocApiTest(AppCase):
         self.assertEqual(self.client.delete(f"{root}/hosts/{node['id']}", headers=headers).status_code, 200)
         self.assertFalse(any(item["target_host"] == "Survey Host" for item in self.client.get(f"{root}/links", headers=headers).json()))
         self.assertEqual(self.client.post(f"{root}/reset", headers=headers).status_code, 200)
+
+    def test_audit_regressions_ssh_spoof_double_encoding_and_leap_day(self):
+        from backend.log_parser import Detector, _timestamp, parse_line
+
+        spoof = "Dec 17 12:00:01 vps sshd[999]: Invalid user root from 198.51.100.1 from 203.0.113.99 port 54321"
+        parsed = parse_line(spoof)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["source_ip"], "203.0.113.99")
+
+        det = Detector()
+        double_enc = '198.51.100.44 - - [17/Dec/2026:12:00:00 +0000] "GET /%252e%252e%252fetc/passwd HTTP/1.1" 404 123 "-" "curl/8.0"'
+        _, _, event, severity = det.classify(parse_line(double_enc))
+        self.assertEqual(event, "Suspicious HTTP Request")
+        self.assertEqual(severity, "High Risk")
+
+        leap = _timestamp("Feb 29 12:00:00")
+        self.assertEqual((leap.month, leap.day), (2, 29))

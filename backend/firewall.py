@@ -18,7 +18,9 @@ class Firewall:
     def __init__(self, enabled=None, ports=None, runner=None, socket_path=None):
         self.enabled = (sys.platform.startswith("linux") and os.getenv("CYBERGUARD_ENFORCE") == "1"
                         if enabled is None else enabled)
-        raw = ports if ports is not None else os.getenv("CYBERGUARD_PORTS", "2098").split(",")
+        raw = ports if ports is not None else [p.strip() for p in os.getenv("CYBERGUARD_PORTS", "2098").split(",") if p.strip()]
+        if not raw:
+            raw = ["2098"]
         values = sorted({int(port) for port in raw})
         if not values or len(values) > 15 or min(values) < 1 or max(values) > 65535:
             raise ValueError("Configure between 1 and 15 valid protected TCP ports")
@@ -35,13 +37,28 @@ class Firewall:
             result = subprocess.run([program, *command[1:]], input=data, text=True, capture_output=True,
                                     check=True, timeout=4)
         except (subprocess.SubprocessError, OSError) as exc:
+            stderr = getattr(exc, "stderr", "")
+            if stderr:
+                logging.getLogger(__name__).warning("Firewall command stderr: %s", str(stderr).strip()[:300])
             raise RuntimeError("Kernel firewall operation failed") from exc
         return result.stdout
 
     def _state(self, tool):
-        rules = [shlex.split(line) for line in self.runner([tool, "-w", "2", "-S"]).splitlines() if line]
+        rules = []
+        for line in self.runner([tool, "-w", "2", "-S"]).splitlines():
+            if not line:
+                continue
+            try:
+                rules.append(shlex.split(line))
+            except ValueError:
+                logging.getLogger(__name__).warning("Skipping unparseable %s rule line", tool)
         exists = ["-N", CHAIN] in rules
-        jumps = [line for line in rules if "-j" in line and line[line.index("-j") + 1:] == [CHAIN]]
+        jumps = []
+        for line in rules:
+            if "-j" in line:
+                idx = line.index("-j")
+                if line[idx + 1:] == [CHAIN]:
+                    jumps.append(line)
         if any(line[:2] != ["-A", "INPUT"] or MARKER not in line for line in jumps):
             raise RuntimeError("CyberGuard chain has an unmanaged reference")
         entries = [line for line in rules if line[:2] == ["-A", CHAIN]]
@@ -120,10 +137,39 @@ class Firewall:
             raise RuntimeError("CyberGuard firewall helper refused the update")
 
     def reconcile(self, access):
-        with access.db.connect(write=True) as conn:
+        with access.db.connect() as conn:
             state = access._read(conn)
-            if self.enabled or state["enforce_kernel"]:
-                self.apply(state)
+        if self.enabled or state["enforce_kernel"]:
+            self.apply(state)
+
+
+def _check_peer_credentials():
+    """Defense-in-depth SO_PEERCRED check when invoked via systemd Unix socket on Linux."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        sock = socket.fromfd(sys.stdin.fileno(), socket.AF_UNIX, socket.SOCK_STREAM)
+    except OSError:
+        return
+    try:
+        sock.settimeout(5)
+        if hasattr(socket, "SO_PEERCRED"):
+            import grp
+            import pwd
+            import struct
+            creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            _, uid, gid = struct.unpack("3i", creds)
+            allowed_uids = {0}
+            allowed_gids = {0}
+            try:
+                allowed_uids.add(pwd.getpwnam("cyberguard").pw_uid)
+                allowed_gids.add(grp.getgrnam("cyberguard").gr_gid)
+            except KeyError:
+                pass
+            if uid not in allowed_uids and gid not in allowed_gids:
+                raise PermissionError("Unauthorized firewall socket peer")
+    finally:
+        sock.detach()
 
 
 def serve():
@@ -131,6 +177,7 @@ def serve():
     from .zero_trust import Access
 
     try:
+        _check_peer_credentials()
         data = json.loads(sys.stdin.buffer.readline(512))
         if type(data["lockdown_enabled"]) is not int or data["lockdown_enabled"] not in (0, 1):
             raise ValueError("Invalid lockdown setting")

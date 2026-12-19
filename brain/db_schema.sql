@@ -109,3 +109,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     event_action TEXT NOT NULL,
     details TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_incidents_timestamp ON incidents(timestamp);
+CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs(timestamp);
+CREATE INDEX IF NOT EXISTS idx_links_hosts ON links(source_host, target_host);

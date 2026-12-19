@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import logging
 import os
 import sqlite3
@@ -16,11 +17,35 @@ from starlette.concurrency import run_in_threadpool
 from .auth import Admin, Auth, RateLimit
 from .database import ROOT, Database, utcnow
 from .firewall import Firewall
-from .log_parser import Tailer
+from .log_parser import Detector, Tailer
 from .remediation import router as remediation_router
 from .soc import router as soc_router
 from .telegram_bot import TelegramBot, telegram_call
-from .zero_trust import Access, client_ip, normalize_ip
+from .zero_trust import Access, client_ip
+
+
+def _parse_trusted_proxies(raw):
+    networks = []
+    for item in (raw or "").split(","):
+        token = item.strip()
+        if not token:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(token, strict=False))
+        except ValueError:
+            logging.getLogger(__name__).warning("Ignoring invalid CYBERGUARD_TRUSTED_PROXIES entry")
+    return tuple(networks)
+
+
+def _security_headers(response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    )
+    return response
 
 
 class LoginInput(BaseModel):
@@ -46,17 +71,18 @@ def _deny_event(db, ip):
         conn.execute(
             "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
             "source_log,raw_line,source_kind) VALUES (?,?,?,?,?,?,?,?,'system')",
-            (uid, utcnow(), ip, "CyberGuard", "Unauthorized Access", "High Risk", "access", ""),
+            (uid, utcnow(), ip, "Zega Guard", "Unauthorized Access", "High Risk", "access", ""),
         )
 
 
-def _auth_incident(db, ip, username, event_type, severity):
-    uid = hashlib.sha256(f"auth:{event_type}:{ip}:{username}:{time.time_ns()}".encode()).hexdigest()
+def _auth_incident(db, ip, event_type, severity):
+    bucket = int(time.time() // 60)
+    uid = hashlib.sha256(f"auth:{event_type}:{ip}:{bucket}".encode()).hexdigest()
     with db.connect(write=True) as conn:
         conn.execute(
             "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
             "source_log,raw_line,source_kind) VALUES (?,?,?,?,?,?,?,?,'system')",
-            (uid, utcnow(), ip, "Zega Guard Panel", event_type, severity, "auth", f"username={username}"),
+            (uid, utcnow(), ip, "Zega Guard Panel", event_type, severity, "auth", ""),
         )
 
 
@@ -64,8 +90,9 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
                start_telegram=True):
     db = Database(db_path)
     firewall = firewall if firewall is not None else Firewall(socket_path=os.getenv("CYBERGUARD_FIREWALL_SOCKET"))
-    proxies = {normalize_ip(ip.strip()) for ip in os.getenv("CYBERGUARD_TRUSTED_PROXIES", "").split(",") if ip.strip()}
+    proxies = _parse_trusted_proxies(os.getenv("CYBERGUARD_TRUSTED_PROXIES", ""))
     denial_limit = RateLimit(attempts=1, seconds=60)
+    detector = Detector()
 
     @asynccontextmanager
     async def lifespan(application):
@@ -78,11 +105,12 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
             access.rollback("system", "", expired_only=True)
             if isinstance(firewall, Firewall):
                 firewall.reconcile(access)
-        except RuntimeError:
+        except (RuntimeError, OSError, sqlite3.Error):
             logging.getLogger(__name__).error("Firewall reconciliation failed at startup. Recovery remains available.")
         application.state.db = db
         application.state.auth = auth
         application.state.access = access
+        application.state.detector = detector
         bot = TelegramBot(db, access, access.stopped, transport=telegram)
         application.state.bot = bot
         workers = [threading.Thread(target=access.watch, daemon=True, name="cyberguard-access")]
@@ -101,20 +129,20 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
             for worker in workers:
                 worker.join(timeout=6)
 
-    app = FastAPI(title="CyberGuard Enterprise", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Zega Guard", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(soc_router)
     app.include_router(remediation_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
-        return JSONResponse({"detail": "Request validation failed", "fields": [
+        return _security_headers(JSONResponse({"detail": "Request validation failed", "fields": [
             {"location": error["loc"], "type": error["type"]} for error in exc.errors()
-        ]}, status_code=422)
+        ]}, status_code=422))
 
-    @app.exception_handler(sqlite3.OperationalError)
+    @app.exception_handler(sqlite3.Error)
     async def database_error(request, exc):
-        logging.getLogger(__name__).error("CyberGuard database operation failed")
-        return JSONResponse({"detail": "Database temporarily unavailable"}, status_code=503)
+        logging.getLogger(__name__).error("Zega Guard database operation failed")
+        return _security_headers(JSONResponse({"detail": "Database temporarily unavailable"}, status_code=503))
 
     @app.middleware("http")
     async def access_policy(request: Request, call_next):
@@ -123,25 +151,18 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         if not await run_in_threadpool(app.state.access.allowed, ip):
             if denial_limit.allow(ip):
                 await run_in_threadpool(_deny_event, db, ip)
-            return JSONResponse({"detail": "Access denied"}, status_code=403)
+            return _security_headers(JSONResponse({"detail": "Access denied"}, status_code=403))
         if request.method in {"POST", "PUT", "PATCH"}:
             total = 0
             chunks = []
             async for chunk in request.stream():
                 total += len(chunk)
                 if total > 2_000_000:
-                    return JSONResponse({"detail": "Request body exceeds 2 MB"}, status_code=413)
+                    return _security_headers(JSONResponse({"detail": "Request body exceeds 2 MB"}, status_code=413))
                 chunks.append(chunk)
             request._body = b"".join(chunks)
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-        )
-        return response
+        return _security_headers(response)
 
     @app.get("/api/system/health")
     def health():
@@ -151,11 +172,11 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     def login(payload: LoginInput, request: Request):
         ip = request.state.client_ip
         if not app.state.auth.limit.allow(ip):
-            _auth_incident(db, ip, payload.username, "Panel Login Brute Force", "High Risk")
+            _auth_incident(db, ip, "Panel Login Brute Force", "High Risk")
             raise HTTPException(429, "Too many login attempts")
         result = app.state.auth.login(payload.username, payload.password, ip)
         if not result:
-            _auth_incident(db, ip, payload.username, "Panel Login Failure", "Suspicious")
+            _auth_incident(db, ip, "Panel Login Failure", "Suspicious")
             raise HTTPException(401, "Invalid credentials")
         return result
 

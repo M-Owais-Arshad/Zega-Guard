@@ -138,7 +138,8 @@ def ingest(payload: Upload, request: Request, user: Admin):
     if kind not in {"log", "csv", "json"} or "." not in name:
         raise HTTPException(400, "Choose a .log, .csv or .json file")
     try:
-        result = Detector().ingest(request.app.state.db, name, payload.content, kind)
+        detector = getattr(request.app.state, "detector", None) or Detector()
+        result = detector.ingest(request.app.state.db, name, payload.content, kind)
     except (ValueError, csv.Error, RecursionError) as exc:
         raise HTTPException(400, "Invalid log content") from exc
     with request.app.state.db.connect(write=True) as conn:

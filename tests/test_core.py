@@ -96,7 +96,8 @@ class StorageTest(unittest.TestCase):
         with patch("backend.database.os", posix), patch.object(type(self.db.path), "chmod") as chmod:
             self.db.initialize()
         open_file.assert_called_once_with(self.db.path, os.O_CREAT | os.O_WRONLY, 0o600)
-        chmod.assert_called_once_with(0o600)
+        chmod.assert_any_call(0o700)
+        chmod.assert_any_call(0o600)
 
 
 class AppCase(unittest.TestCase):
@@ -182,6 +183,8 @@ class CoreApiTest(AppCase):
     def test_large_body_limit(self):
         response = self.client.post("/api/logs/ingest", content=b"x" * 2_000_001)
         self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
 
     def test_trusted_proxy_can_supply_a_single_address(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -193,4 +196,9 @@ class CoreApiTest(AppCase):
                 self.assertEqual(login.status_code, 200)
                 auth = {**headers, "Authorization": f"Bearer {login.json()['token']}"}
                 self.assertEqual(client.get("/api/auth/me", headers=auth).status_code, 200)
-                self.assertEqual(client.get("/api/system/health", headers={"X-Forwarded-For": "127.0.0.1, 2001:db8::9"}).status_code, 403)
+                # Multi-hop XFF from trusted proxy resolves to right-most untrusted IP
+                self.assertEqual(client.get("/api/system/health", headers={"X-Forwarded-For": "127.0.0.1, 2001:db8::9"}).status_code, 200)
+                # Malformed XFF is still rejected with 403 and security headers
+                denied = client.get("/api/system/health", headers={"X-Forwarded-For": "not-an-ip"})
+                self.assertEqual(denied.status_code, 403)
+                self.assertEqual(denied.headers.get("X-Content-Type-Options"), "nosniff")

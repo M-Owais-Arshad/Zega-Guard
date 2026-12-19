@@ -22,7 +22,7 @@ def configure_installed_cli():
         for line in settings.read_text(encoding="utf-8").splitlines():
             name, _, value = line.partition("=")
             if name in {"CYBERGUARD_DB", "CYBERGUARD_ENFORCE", "CYBERGUARD_PORTS", "CYBERGUARD_FIREWALL_SOCKET"}:
-                os.environ[name] = value.strip().strip('"').strip("'")
+                os.environ.setdefault(name, value.strip().strip('"').strip("'"))
 
 
 def main():
@@ -35,9 +35,9 @@ def main():
     args = parser.parse_args()
     configure_installed_cli()
     db = Database()
-    if not db.path.is_file():
-        parser.exit(1, "CyberGuard database does not exist. Initialize the service first.\n")
     try:
+        if not db.path.is_file():
+            parser.exit(1, "CyberGuard database does not exist. Initialize the service first.\n")
         direct = hasattr(os, "geteuid") and os.geteuid() == 0
         socket_path = None if direct else os.getenv("CYBERGUARD_FIREWALL_SOCKET")
         access = Access(db, Firewall(socket_path=socket_path))

@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import sqlite3
+import threading
 from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,8 +14,8 @@ from urllib.parse import unquote
 
 from .zero_trust import normalize_ip
 
-SSH = re.compile(r"Failed (?:password|publickey).*? from (?P<ip>\S+)|Invalid user .*? from (?P<invalid>\S+)")
-SSH_ACCEPTED = re.compile(r"Accepted (?:password|publickey).*? from (\S+)")
+SSH = re.compile(r"(?:Failed (?:password|publickey)|Invalid user).* from (?P<ip>\S+) port \d+(?:\s|$)")
+SSH_ACCEPTED = re.compile(r"Accepted (?:password|publickey).* from (?P<ip>\S+) port \d+(?:\s|$)")
 SSH_TIME = re.compile(r"^[A-Z][a-z]{2}\s+\d+ \d\d:\d\d:\d\d|^\d{4}-\d\d-\d\dT\S+")
 SSH_HOST = re.compile(r"^\s+(\S+)\s+sshd(?:-session)?(?:\[\d+\])?:")
 WEB = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "[A-Z]+ ([^" ]+) HTTP/[^"]+" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
@@ -33,25 +34,40 @@ def _timestamp(value=None):
         try:
             parsed = datetime.strptime(value, "%d/%b/%Y:%H:%M:%S %z")
         except ValueError:
-            parsed = datetime.strptime(f"{now.year} {value}", "%Y %b %d %H:%M:%S").astimezone()
+            try:
+                parsed = datetime.strptime(f"{now.year} {value}", "%Y %b %d %H:%M:%S").astimezone()
+            except ValueError:
+                parsed = datetime.strptime(f"2024 {value}", "%Y %b %d %H:%M:%S").astimezone()
+                while parsed > now:
+                    parsed = parsed.replace(year=parsed.year - 4)
             if (parsed - now).days > 180:
                 parsed = parsed.replace(year=parsed.year - 1)
     return parsed.astimezone(timezone.utc)
 
 
+def _unquote_deep(value, max_rounds=3):
+    current = value
+    for _ in range(max_rounds):
+        decoded = unquote(current)
+        if decoded == current:
+            break
+        current = decoded
+    return current
+
+
 def parse_line(line):
-    match = SSH.search(line)
-    if match:
-        stamp = SSH_TIME.match(line)
-        host = SSH_HOST.match(line[stamp.end():]) if stamp else None
-        return {"source_ip": match["ip"] or match["invalid"], "timestamp": stamp[0] if stamp else None,
-                "event_type": "ssh_failure", "target_host": host[1] if host else ""}
     match = SSH_ACCEPTED.search(line)
     if match:
         stamp = SSH_TIME.match(line)
         host = SSH_HOST.match(line[stamp.end():]) if stamp else None
-        return {"source_ip": match[1], "timestamp": stamp[0] if stamp else None, "event_type": "SSH Accepted",
+        return {"source_ip": match["ip"], "timestamp": stamp[0] if stamp else None, "event_type": "SSH Accepted",
                 "target_host": host[1] if host else ""}
+    match = SSH.search(line)
+    if match:
+        stamp = SSH_TIME.match(line)
+        host = SSH_HOST.match(line[stamp.end():]) if stamp else None
+        return {"source_ip": match["ip"], "timestamp": stamp[0] if stamp else None,
+                "event_type": "ssh_failure", "target_host": host[1] if host else ""}
     match = WEB.match(line)
     if match:
         ip, stamp, path, status, agent = match.groups()
@@ -62,19 +78,21 @@ def parse_line(line):
 class Detector:
     def __init__(self):
         self.windows = OrderedDict()
+        self._lock = threading.Lock()
 
     def _burst(self, key, when, threshold):
-        stamps = self.windows.setdefault(key, deque(maxlen=threshold))
-        self.windows.move_to_end(key)
-        if len(self.windows) > 2048:
-            self.windows.popitem(last=False)
-        if stamps and when < stamps[-1] - 120:
-            return False
-        values = sorted((*stamps, when))
-        newest = values[-1]
-        stamps.clear()
-        stamps.extend(value for value in values if value >= newest - 120)
-        return len(stamps) >= threshold
+        with self._lock:
+            stamps = self.windows.setdefault(key, deque(maxlen=threshold))
+            self.windows.move_to_end(key)
+            if len(self.windows) > 4096:
+                self.windows.popitem(last=False)
+            if stamps and when < stamps[-1] - 120:
+                return False
+            values = sorted((*stamps, when))
+            newest = values[-1]
+            stamps.clear()
+            stamps.extend(value for value in values if value >= newest - 120)
+            return len(stamps) >= threshold
 
     def classify(self, record):
         ip = normalize_ip(str(record["source_ip"]))
@@ -86,7 +104,7 @@ class Detector:
         if event.lower() == "ssh_failure":
             burst = self._burst(("ssh", ip), when.timestamp(), 5)
             return ip, when, "SSH Brute Force" if burst else "SSH Authentication Failure", "High Risk" if burst else "Normal"
-        if SIGNATURE.search(unquote(path)):
+        if SIGNATURE.search(_unquote_deep(path)):
             return ip, when, "Suspicious HTTP Request", "High Risk"
         scan_burst = status in {"404", "403"} and self._burst(("web", ip), when.timestamp(), 15)
         if SCANNER.search(agent) or scan_burst:

@@ -83,3 +83,12 @@ JavaScript syntax and the Impeccable changed-file detector passed. The running l
 On 2026-12-19, the final Chrome-enabled `python -B -m unittest discover -s tests -v` passed **32 tests in 39.989 seconds** with no skips. The browser verified that Edge Gateway to Web Server returns a direct BFS route while the search order includes Admin Gateway. Switching to DFS and A* updated the expanded trace. The browser also checked keyboard focus and both formula explanations.
 
 Reviewed screenshots at 1440px and 375px with both detail panels open. The first mobile capture exposed page overflow from the comparison grid. The revised grid kept the document at 375px with horizontal scrolling contained in the table. Impeccable and JavaScript syntax checks passed, and the live service served the revised script and stylesheet on port 2098.
+
+## 3-Audit Remediation Verification — 2026-12-19
+
+Consolidated remediation tracked in [brain/AUDIT_REMEDIATION_LEDGER.md](../brain/AUDIT_REMEDIATION_LEDGER.md) across all 3 independent cold-start audits (BLOCKER, CRITICAL, HIGH, MEDIUM, and LOW code findings).
+
+- **Syntax & Hygiene:** `py_compile` passed across `run.py`, `backend/*.py`, `tests/*.py`; `node --check` passed on `api.js`, `app.js`, `topology.js`; LF check passed on `install.sh`, `deploy/install.sh`, `cyberguard.service`, `cyberguard-firewall@.service`, `bin/cyberguard-cli`; `bash -n` passed on `install.sh` and `deploy/install.sh`.
+- **Full Chrome-Enabled Test Suite:** `python -B -m unittest discover -s tests -v` (`CYBERGUARD_BROWSER_TEST=1`) ran **35 tests in 47.420 seconds**. Result: **OK** (**0 failures, 0 errors, 0 skips**).
+- **New Regression Coverage:** Installer contextmanager/PYTHONPATH/stdin-JSON safety, firewall helper `CYBERGUARD_ENFORCE=1` and unmatched-quote `shlex` resilience, SSH IP-spoofing defense, double-URL-encoding bypass fix, Feb 29 leap-year syslog parsing, Telegram token authenticated encryption at rest, forward clock-skew `-15s` tolerance, `bool` timestamp rejection, multi-hop XFF parsing, and security headers on `403`/`413`.
+- **Remaining Open Gates:** Live Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) require an authorized Debian/Ubuntu VPS and configured Telegram bot.

@@ -1,0 +1,40 @@
+# Zega Guard — 3-Audit Consolidated Remediation Ledger
+
+**Date:** 2026-12-19  
+**Source Audits:** Consolidated from 3 independent 16-lens cold-start audits (baseline scores: 61/100, 73/100, 59/100)  
+**Verification:** See [docs/VERIFICATION.md](../docs/VERIFICATION.md)
+
+| ID | Severity | Finding | File(s) | Status | Verification |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| AUD-B1 | BLOCKER | `db.connect().execute(...)` AttributeError on fresh/repeat VPS install | `deploy/install.sh` | FIXED | Fixed to `with db.connect() as conn:` + tested in `test_deploy.py` |
+| AUD-B2 | BLOCKER | Missing `cd "$TARGET_DIR"` / `PYTHONPATH` in `su -s /bin/sh cyberguard -c` | `deploy/install.sh` | FIXED | Added `cd` + `PYTHONPATH` + tested in `test_deploy.py` |
+| AUD-C1 | CRITICAL | Shell injection & `/proc` argv password leak in `su -c` bootstrap | `deploy/install.sh` | FIXED | Credentials piped via stdin JSON + tested in `test_deploy.py` |
+| AUD-H1 | HIGH | Plaintext `bot_token` stored in SQLite | `backend/telegram_bot.py`, `backend/remediation.py` | FIXED | Authenticated HMAC-SHA256 stream cipher (`enc:v1:...`, `data/.secret.key` `0600`) |
+| AUD-H2 | HIGH | Global 150-attempt login rate-limit DoS | `backend/auth.py` | FIXED | Removed global ceiling; per-IP window (`max_keys=2048`) |
+| AUD-H3 | HIGH | `Access.watch()` thread could die on `ValueError`/`JSONDecodeError` | `backend/zero_trust.py` | FIXED | Broadened `except Exception:` with retry backoff |
+| AUD-H4 | HIGH | Multi-hop `X-Forwarded-For` lockout + CIDR crash in `CYBERGUARD_TRUSTED_PROXIES` | `backend/zero_trust.py`, `backend/main.py` | FIXED | Right-to-left untrusted hop parser + `ip_network` parsing |
+| AUD-H5 | HIGH | `Firewall` helper disabled by shared `CYBERGUARD_ENFORCE=0` env | `deploy/cyberguard-firewall@.service` | FIXED | Added `Environment=CYBERGUARD_ENFORCE=1` after `EnvironmentFile` |
+| AUD-H6 | HIGH | `SO_PEERCRED` defense-in-depth & socket timeout in `firewall.serve()` | `backend/firewall.py` | FIXED | Added Linux `SO_PEERCRED` check + `5s` socket timeout |
+| AUD-H7 | HIGH | Brittle `shlex.split` on unrelated host `iptables` rules + stderr drop | `backend/firewall.py` | FIXED | Guarded `shlex.split`, safe `-j` lookup, stderr warning |
+| AUD-H8 | HIGH | SQLite `BEGIN IMMEDIATE` held across 35s firewall socket I/O | `backend/zero_trust.py`, `backend/firewall.py` | FIXED | Commit DB first, apply firewall outside lock, fast compensating rollback |
+| AUD-H9 | HIGH | Unbounded `time.time_ns()` auth incident DB flood + raw username | `backend/main.py` | FIXED | Per-minute `(event_type, ip, bucket)` dedup; dropped raw username |
+| AUD-H10 | HIGH | Double-URL-encoding bypass (`%252e%252e%252f`) & thread-unsafe `_burst()` | `backend/log_parser.py` | FIXED | `_unquote_deep()` (3 rounds) + `threading.Lock` + 4096 LRU cap |
+| AUD-H11 | HIGH | SSH regex IP/event spoofing via crafted username | `backend/log_parser.py` | FIXED | Greedy `.* from (?P<ip>\S+) port \d+` + `SSH_ACCEPTED` priority |
+| AUD-H12 | HIGH | Ephemeral `Detector()` per upload broke cross-upload burst detection | `backend/main.py`, `backend/soc.py` | FIXED | Shared `app.state.detector` |
+| AUD-H13 | HIGH | Plaintext `0.0.0.0` default, unvalidated env vars, auto UFW open, root CLI hint | `deploy/install.sh` | FIXED | Default `127.0.0.1`, IP/port validator, opt-in `ZEGA_OPEN_UFW=1`, `sudo -u cyberguard` |
+| AUD-H14 | HIGH | Telegram `bot_token` leaked in `__cause__` & killable `run()` thread | `backend/telegram_bot.py` | FIXED | `from None` + `self.config()` inside `try` catching `sqlite3.Error`/`AttributeError` |
+| AUD-H15 | HIGH | Telegram clock-skew drop (`0 <= delta <= 120`) & `bool` timestamp & sample leak | `backend/telegram_bot.py` | FIXED | `-15 <= delta <= 120`, `type(timestamp) is int`, `hmac.compare_digest`, `source_kind<>'sample'` |
+| AUD-M1 | MEDIUM | Missing `role == "admin"` check & PBKDF2 below baseline | `backend/auth.py` | FIXED | Role check + `ITERATIONS = 310_000` + bounded `verify_password()` |
+| AUD-M2 | MEDIUM | Missing security headers on 403/413/422/503 responses | `backend/main.py` | FIXED | `_security_headers()` applied across all middleware & exception paths |
+| AUD-M3 | MEDIUM | Lifespan only caught `RuntimeError`; DB handler only `OperationalError` | `backend/main.py` | FIXED | Catch `(RuntimeError, OSError, sqlite3.Error)` & `sqlite3.Error` |
+| AUD-M4 | MEDIUM | Feb 29 leap-year crash in syslog `_timestamp()` | `backend/log_parser.py` | FIXED | Leap-year fallback parsing |
+| AUD-M5 | MEDIUM | Hardcoded port `2098` in UFW advisory | `backend/remediation.py` | FIXED | Reads `CYBERGUARD_PORT` / first `CYBERGUARD_PORTS` |
+| AUD-M6 | MEDIUM | Missing secondary SQLite indexes & POSIX sidecar/parent modes | `brain/db_schema.sql`, `backend/database.py` | FIXED | 5 indexes + `0700` parent + `0600` `-wal`/`-shm` |
+| AUD-M7 | MEDIUM | A\* dead-end pruning (`h=0`) & duplicate `self.reverse` entries | `backend/ai_search.py` | FIXED | Skip unreachable neighbors + deduplicate reverse list |
+| AUD-M8 | MEDIUM | Empty `CYBERGUARD_PORTS=""` import crash | `backend/firewall.py` | FIXED | Safe default `"2098"` |
+| AUD-M9 | MEDIUM | CLI overwrites caller env vars & `db.path.is_file()` outside `try` | `bin/cyberguard-cli` | FIXED | `os.environ.setdefault` + moved inside `try/except` |
+| AUD-L1 | LOW | Logout fails to clear local token on unreachable server | `frontend/assets/js/app.js` | FIXED | `try/finally` clears token |
+| AUD-L2 | LOW | `topology.js` unclamped `fit()` scale & `exitPoint()` div-by-zero | `frontend/assets/js/topology.js` | FIXED | `Math.max(0.12, ...)` + zero-denom guard |
+| AUD-L3 | LOW | Missing `LICENSE`, `.env.example`, GitHub Actions CI | Repo root, `.github/workflows/ci.yml` | FIXED | MIT `LICENSE`, `.env.example`, `ci.yml` |
+| AUD-L4 | LOW | False-green `test_deploy.py` & missing regression tests | `tests/*.py` | FIXED | Added installer, spoof, encoding, skew, encryption, headers tests |
+| AUD-O1 | OPEN | Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) | Live VPS | OPEN | Requires authorized Debian/Ubuntu VPS + live Telegram bot |

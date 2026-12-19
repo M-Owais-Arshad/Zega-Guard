@@ -32,3 +32,14 @@ class DeploymentConfigTest(unittest.TestCase):
         self.assertEqual(service["CapabilityBoundingSet"], "CAP_NET_ADMIN")
         self.assertEqual(service["StandardInput"], "socket")
         self.assertEqual(service["InaccessiblePaths"], "/opt/cyberguard/data")
+        self.assertEqual(service["Environment"], "CYBERGUARD_ENFORCE=1")
+
+    def test_installer_has_no_contextmanager_crash_or_shell_injection(self):
+        script = (ROOT / "deploy" / "install.sh").read_text(encoding="utf-8")
+        self.assertNotIn("db.connect().execute", script)
+        self.assertNotIn("ZEGA_P='$ZEGA_ADMIN_PASSWORD'", script)
+        self.assertIn("with db.connect() as conn:", script)
+        self.assertIn("PYTHONPATH=\"$TARGET_DIR\"", script)
+        self.assertIn('ZEGA_HOST="${ZEGA_HOST:-127.0.0.1}"', script)
+        self.assertIn("json.load(sys.stdin)", script)
+        self.assertIn("sudo -u cyberguard cyberguard-cli", script)

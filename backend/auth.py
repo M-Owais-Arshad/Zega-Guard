@@ -11,7 +11,9 @@ from fastapi import Depends, HTTPException, Request
 
 from .database import audit, utcnow
 
-ITERATIONS = 200_000
+ITERATIONS = 310_000
+MIN_ITERATIONS = 100_000
+MAX_ITERATIONS = 2_000_000
 
 
 def principal(request: Request):
@@ -21,6 +23,8 @@ def principal(request: Request):
     user = request.app.state.auth.user(token, request.state.client_ip)
     if not user:
         raise HTTPException(401, "Session expired or invalid")
+    if user.get("role") != "admin":
+        raise HTTPException(403, "Administrator role required")
     request.state.token = token
     return user
 
@@ -37,7 +41,10 @@ def hash_password(password):
 def verify_password(password, encoded):
     try:
         count, salt, digest = encoded.split("$")
-        derived = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(count))
+        iterations = int(count)
+        if not MIN_ITERATIONS <= iterations <= MAX_ITERATIONS:
+            return False
+        derived = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), iterations)
         return hmac.compare_digest(derived, bytes.fromhex(digest))
     except (TypeError, ValueError):
         return False
@@ -48,30 +55,29 @@ def token_hash(token):
 
 
 class RateLimit:
-    def __init__(self, attempts=5, seconds=900):
+    def __init__(self, attempts=5, seconds=900, max_keys=2048):
         self.attempts = attempts
         self.seconds = seconds
+        self.max_keys = max_keys
         self.entries = OrderedDict()
-        self.total = deque()
         self.lock = threading.Lock()
 
     def allow(self, key):
         now = time.monotonic()
         with self.lock:
-            while self.total and self.total[0] <= now - self.seconds:
-                self.total.popleft()
-            if len(self.total) >= self.attempts * 30:
-                return False
-            recent = self.entries.setdefault(key, deque())
-            self.entries.move_to_end(key)
+            recent = self.entries.get(key)
+            if recent is None:
+                if len(self.entries) >= self.max_keys:
+                    self.entries.popitem(last=False)
+                recent = deque()
+                self.entries[key] = recent
+            else:
+                self.entries.move_to_end(key)
             while recent and recent[0] <= now - self.seconds:
                 recent.popleft()
             if len(recent) >= self.attempts:
                 return False
             recent.append(now)
-            self.total.append(now)
-            if len(self.entries) > 512:
-                self.entries.popitem(last=False)
             return True
 
 

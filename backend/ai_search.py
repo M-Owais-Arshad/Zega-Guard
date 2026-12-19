@@ -19,7 +19,8 @@ class SearchProblem:
             if cost < 1:
                 raise ValueError("Topology edge costs must be positive")
             self.edges[source][target] = cost
-            self.reverse[target].append(source)
+            if source not in self.reverse[target]:
+                self.reverse[target].append(source)
         self.minimum_cost = min((cost for edges in self.edges.values() for cost in edges.values()), default=1)
 
     def distances(self, start, reverse=False):
@@ -69,10 +70,12 @@ class SearchProblem:
                 if name == goal:
                     break
                 for neighbor, step in sorted(self.edges[name].items()):
+                    if algorithm == "astar" and neighbor not in lower:
+                        continue
                     candidate = cost + step
                     if candidate < best.get(neighbor, float("inf")):
                         best[neighbor] = candidate
-                        priority = candidate + lower.get(neighbor, 0) * self.minimum_cost
+                        priority = candidate + (lower[neighbor] * self.minimum_cost if algorithm == "astar" else 0)
                         heappush(queue, (priority, candidate, neighbor, [*path, neighbor]))
             else:
                 path, cost = [], None

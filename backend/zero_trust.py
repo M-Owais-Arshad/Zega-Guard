@@ -17,19 +17,40 @@ def normalize_ip(value):
     return str(getattr(address, "ipv4_mapped", None) or address)
 
 
+def _is_trusted(ip_str, proxies):
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    for proxy in proxies:
+        if isinstance(proxy, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+            if addr in proxy:
+                return True
+        elif ip_str == proxy:
+            return True
+    return False
+
+
 def client_ip(request, proxies):
     try:
         peer = normalize_ip(request.client.host) if request.client else ""
     except ValueError:
         return ""
-    if peer in proxies:
+    if _is_trusted(peer, proxies):
         forwarded = request.headers.getlist("x-forwarded-for")
         if len(forwarded) != 1:
             return ""
+        parts = [part.strip() for part in forwarded[0].split(",") if part.strip()]
+        if not parts:
+            return ""
         try:
-            return normalize_ip(forwarded[0].strip())
+            normalized = [normalize_ip(part) for part in parts]
         except ValueError:
             return ""
+        for candidate in reversed(normalized):
+            if not _is_trusted(candidate, proxies):
+                return candidate
+        return normalized[-1]
     return peer
 
 
@@ -74,26 +95,23 @@ class Access:
             raise ValueError("Enter a non-loopback, specified address")
         return dict(zip(POLICY, (int(enabled), primary, secondary, int(enforce))))
 
-    def _write(self, conn, before, policy, deadline, previous):
-        changed_at = utcnow()
-        conn.execute(
-            "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
-            "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
-            (*(policy[key] for key in POLICY), deadline, previous, changed_at),
-        )
-        if self.firewall and (before["enforce_kernel"] or policy["enforce_kernel"]):
+    def _apply_external(self, before, policy):
+        if not (self.firewall and (before["enforce_kernel"] or policy["enforce_kernel"])):
+            return
+        try:
             self.firewall.apply(policy, before)
-            result = self._public(self._read(conn))
+        except Exception:
             try:
-                conn.commit()
+                with self.db.connect(write=True) as conn:
+                    conn.execute(
+                        "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
+                        "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
+                        (*(before[key] for key in POLICY), before["pending_confirm_until"],
+                         before["pending_previous_json"], before["updated_at"]),
+                    )
             except sqlite3.Error:
-                try:
-                    self.firewall.apply(before, policy)
-                except (RuntimeError, OSError):
-                    logging.getLogger(__name__).critical("Firewall restoration after database failure did not succeed")
-                raise
-            return result
-        return self._public(self._read(conn))
+                logging.getLogger(__name__).critical("Database restoration after firewall failure did not succeed")
+            raise
 
     def set(self, policy, actor, ip, *, recovery=False, keep_kernel=False):
         try:
@@ -110,7 +128,13 @@ class Access:
                 if pending:
                     previous = before["pending_previous_json"] or json.dumps({key: before[key] for key in POLICY})
                 audit(conn, actor, ip, "access.recover" if recovery else "access.update", policy)
-                result = self._write(conn, before, policy, deadline, previous)
+                conn.execute(
+                    "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
+                    "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
+                    (*(policy[key] for key in POLICY), deadline, previous, utcnow()),
+                )
+                result = self._public(self._read(conn))
+            self._apply_external(before, policy)
             return result
         finally:
             self.changed.set()
@@ -138,7 +162,13 @@ class Access:
                 return None
             old = json.loads(before["pending_previous_json"]) if before["pending_previous_json"] else self.policy(False)
             audit(conn, actor, ip, "access.rollback", {"automatic": expired_only})
-            result = self._write(conn, before, old, None, None)
+            conn.execute(
+                "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
+                "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
+                (*(old[key] for key in POLICY), None, None, utcnow()),
+            )
+            result = self._public(self._read(conn))
+        self._apply_external(before, old)
         self.changed.set()
         return result
 
@@ -153,7 +183,7 @@ class Access:
                     if wait == 0:
                         self.rollback("system", "", expired_only=True)
                         continue
-            except (RuntimeError, OSError, sqlite3.OperationalError):
+            except Exception:
                 logging.getLogger(__name__).warning("Access policy reconciliation will retry")
                 wait = 5
             self.changed.wait(wait)

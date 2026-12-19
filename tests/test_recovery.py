@@ -150,3 +150,34 @@ class ConsoleTest(unittest.TestCase):
             self.assertFalse(run("unlock")["lockdown_enabled"])
             with db.connect() as conn:
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM audit_logs WHERE actor='console'").fetchone()[0], 2)
+
+    def test_telegram_encryption_skew_bool_and_firewall_quote_resilience(self):
+        from backend.telegram_bot import ENC_PREFIX, TelegramBot, decrypt_token, encrypt_token
+        import time
+
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "tg.db")
+            db.initialize()
+            sample = "123456:sample-token_value-for-encryption"
+            enc = encrypt_token(db, sample)
+            self.assertTrue(enc.startswith(ENC_PREFIX))
+            self.assertNotIn(sample, enc)
+            self.assertEqual(decrypt_token(db, enc), sample)
+
+            bot = TelegramBot(db, None, None)
+            cfg = {
+                "enabled": 1, "admin_chat_id": "12345", "bot_username": "admin",
+                "bot_password_hash": "", "session_ttl_minutes": 15, "updated_at": "v1",
+            }
+            # Forward clock skew (-5s) accepted, bool date rejected
+            skew_msg = {"message": {"chat": {"id": 12345, "type": "private"}, "date": int(time.time()) + 5, "text": "/status"}}
+            self.assertEqual(bot.handle(skew_msg, cfg), "Sign in to use recovery commands.")
+            bool_msg = {"message": {"chat": {"id": 12345, "type": "private"}, "date": True, "text": "/status"}}
+            self.assertIsNone(bot.handle(bool_msg, cfg))
+
+        # Unmatched quote in unrelated iptables rule must not crash _state()
+        fw = Firewall(enabled=True, runner=lambda cmd, data=None: '-A OTHER -m comment --comment "unclosed\n')
+        exists, jumps, entries = fw._state("iptables")
+        self.assertFalse(exists)
+        self.assertEqual(jumps, [])
+        self.assertEqual(entries, [])

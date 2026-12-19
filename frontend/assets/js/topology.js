@@ -18,7 +18,9 @@ function node(tag, text, className) {
 function exitPoint(start, end) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
-  const ratio = 1 / Math.max(Math.abs(dx) / (CARD_WIDTH / 2 + 5), Math.abs(dy) / (CARD_HEIGHT / 2 + 5));
+  const denom = Math.max(Math.abs(dx) / (CARD_WIDTH / 2 + 5), Math.abs(dy) / (CARD_HEIGHT / 2 + 5));
+  if (!denom) return { x: start.x, y: start.y };
+  const ratio = 1 / denom;
   return { x: start.x + dx * ratio, y: start.y + dy * ratio };
 }
 
@@ -131,8 +133,8 @@ export class TopologyMap {
     const width = this.viewport.clientWidth;
     const height = this.viewport.clientHeight;
     const inset = 2 * parseFloat(getComputedStyle(this.viewport).paddingLeft);
-    this.view.scale = Math.min(1.25, (width - inset) / (bounds.right - bounds.left + CARD_WIDTH),
-      (height - inset) / (bounds.bottom - bounds.top + CARD_HEIGHT));
+    this.view.scale = Math.max(0.12, Math.min(1.25, (width - inset) / (bounds.right - bounds.left + CARD_WIDTH),
+      (height - inset) / (bounds.bottom - bounds.top + CARD_HEIGHT)));
     this.center({ x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 });
   }
 
