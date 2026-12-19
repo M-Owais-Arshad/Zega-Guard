@@ -93,7 +93,7 @@ install_dependencies() {
     die "Python 3.10+ is required. Found: $(python3 --version 2>&1)"
   fi
 
-  if [[ "$need_python_pkg" -eq 1 ]] || ! python3 -m venv --help >/dev/null 2>&1; then
+  if [[ "$need_python_pkg" -eq 1 ]] || ! python3 -m venv --help >/dev/null 2>&1 || ! python3 -c 'import ensurepip' 2>/dev/null; then
     missing+=(python3 python3-venv python3-pip)
   fi
   command -v curl >/dev/null 2>&1 || missing+=(curl)
@@ -143,8 +143,9 @@ deploy_files_and_venv() {
   install -m 0644 "$SOURCE_DIR/run.py" "$SOURCE_DIR/requirements.txt" "$TARGET_DIR/"
   install -m 0755 "$SOURCE_DIR/bin/cyberguard-cli" "$TARGET_DIR/bin/"
 
-  if [[ ! -x "$TARGET_DIR/.venv/bin/python" ]]; then
+  if [[ ! -x "$TARGET_DIR/.venv/bin/python" ]] || ! "$TARGET_DIR/.venv/bin/python" -m pip --version >/dev/null 2>&1; then
     log "Creating isolated Python virtualenv at $TARGET_DIR/.venv..."
+    rm -rf "$TARGET_DIR/.venv"
     python3 -m venv "$TARGET_DIR/.venv"
   fi
   log "Installing Python requirements into isolated .venv..."
