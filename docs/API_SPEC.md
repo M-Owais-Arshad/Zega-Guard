@@ -14,10 +14,13 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 | PUT `/api/access/config` | `lockdown_enabled`, optional `whitelist_ip`, `backup_ip`, `enforce_kernel` | Updated policy and confirmation version |
 | POST `/api/access/confirm` | Current `updated_at` from an allowed IP | Confirmed policy |
 | POST `/api/access/rollback` | None | Restored previous policy |
-| GET `/api/overview` | None | Incident counts, host and link counts, recent incidents, access status |
-| GET `/api/incidents` | Optional `severity`, `status`, `limit`, `offset` | Array of incidents, newest ID first |
+| GET `/api/overview` | None | Operational incident and open counts, separate sample count, host and link counts, recent incidents, access status, monitored logs |
+| GET `/api/incidents` | Optional `severity`, `status`, `scope`, `q`, `limit`, `offset` | Array of incidents, newest ID first |
+| GET `/api/incidents/{id}` | None | Incident, matched target host if unique and active, and recent response history |
 | POST `/api/logs/ingest` | `filename`, `content` as JSON text | Counts for `inserted`, `skipped`, and `duplicates` |
-| POST `/api/incidents/{id}/respond` | `status`, optional `advisory` | Incident ID, status, and optional advisory guidance |
+| POST `/api/logs/sample/{name}` | Bundled fixture name | Sample import counts |
+| POST `/api/ai/auto-triage` | Optional `scope` query parameter | Read-only recommendations for up to 50 new incidents, with rationale and target mapping |
+| POST `/api/incidents/{id}/respond` | `status`, optional `advisory` and `note` | Incident ID, status, and optional advisory guidance |
 | GET `/api/topology/hosts` | None | `hosts` and escaped `svg` |
 | POST `/api/topology/hosts` | Host fields | Created host (201) |
 | PUT / DELETE `/api/topology/hosts/{id}` | Host fields for PUT | Updated host or `ok` |
@@ -36,10 +39,12 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 
 ## Field conventions
 
+- The interactive topology client in `frontend/assets/js/topology.js` uses the saved host and link records. The inspector queries existing incident records by asset name and IP, then checks exact matches in the returned fields.
 - Hosts use `name`, `ip`, `role`, `cvss_score` (0–10), `x`, `y`, and `is_isolated`. Host renames update dependent links. Host deletion removes dependent links.
 - Links use `source_host`, `target_host`, `port`, `protocol` (`TCP` or `UDP`), `friction` (0–1000), and `is_blocked`. Each directed host pair supports one link. The saved topology is capped at 120 hosts and 400 links.
 - Search algorithms are `bfs`, `dfs`, `ucs`, and `astar`. Results include `found`, `path`, `hops`, `total_cost`, `nodes_expanded`, `traversal_order`, and `execution_time_ms`. Unreachable routes have an empty path and null hop count and cost.
 - Incident status values are `New`, `Investigating`, and `Resolved`. Severity values are `Normal`, `Suspicious`, and `High Risk`. Advisory values are `iptables`, `ufw`, `netsh`, and `aws`. Listing limits range from 1 to 200 and default to 50.
 - Ingest supports `.log`, `.csv`, and `.json`. Structured rows require `source_ip`. Supported optional fields are `timestamp`, `event_type`, `target_host`, `path`, `status`, and `user_agent`.
+- Incident source types are `live`, `upload`, `system`, `sample`, and `legacy`. The incident list defaults to `scope=all` for existing clients. `scope=operations` excludes samples and `scope=sample` selects training data. Overview and reports use operational data. Use `q` for a literal substring of the event type, IP, target host, or log name.
 - Access timestamps and search timestamps use ISO 8601. A protected change starts a 60-second confirmation window. A primary IP is required with lockdown. An optional backup IP is an explicit second allowed address. Kernel enforcement requires the Linux service to be provisioned and enabled for it.
 - Telegram blank credentials should be omitted on normal updates so stored values are retained. An empty token explicitly clears a stored token when disabling the integration. The recovery session TTL defaults to 15 minutes and is capped at 15.

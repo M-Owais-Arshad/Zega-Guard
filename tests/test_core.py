@@ -77,13 +77,18 @@ class StorageTest(unittest.TestCase):
         old_path = self.db.path.with_name("before-ledger.db")
         conn = sqlite3.connect(old_path)
         try:
-            conn.executescript(ddl.replace("    pending_previous_json TEXT DEFAULT NULL,\n", ""))
+            conn.executescript(ddl.replace("    pending_previous_json TEXT DEFAULT NULL,\n", "")
+                               .replace("    source_kind TEXT NOT NULL DEFAULT 'legacy',\n", ""))
+            conn.execute("INSERT INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
+                         "source_log,raw_line) VALUES ('existing','2026-12-19','192.0.2.1','Test','Denial','Normal','access','')")
+            conn.commit()
         finally:
             conn.close()
         upgraded = Database(old_path)
         upgraded.initialize()
         with upgraded.connect() as conn:
             self.assertIn("pending_previous_json", {row[1] for row in conn.execute("PRAGMA table_info(access_config)")})
+            self.assertEqual(conn.execute("SELECT source_kind FROM incidents").fetchone()[0], "system")
 
     def test_secure_file_creation_requests_posix_mode(self):
         open_file = Mock(wraps=os.open)

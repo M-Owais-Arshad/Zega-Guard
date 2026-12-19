@@ -16,6 +16,7 @@ from .zero_trust import normalize_ip
 SSH = re.compile(r"Failed (?:password|publickey).*? from (?P<ip>\S+)|Invalid user .*? from (?P<invalid>\S+)")
 SSH_ACCEPTED = re.compile(r"Accepted (?:password|publickey).*? from (\S+)")
 SSH_TIME = re.compile(r"^[A-Z][a-z]{2}\s+\d+ \d\d:\d\d:\d\d|^\d{4}-\d\d-\d\dT\S+")
+SSH_HOST = re.compile(r"^\s+(\S+)\s+sshd(?:-session)?(?:\[\d+\])?:")
 WEB = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "[A-Z]+ ([^" ]+) HTTP/[^"]+" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
 SIGNATURE = re.compile(r"union\s+select|\bor\s+1\s*=\s*1|<script\b|\.\.[/\\]|(?:[?&])cmd=", re.I)
 SCANNER = re.compile(r"sqlmap|nikto|nmap", re.I)
@@ -42,12 +43,15 @@ def parse_line(line):
     match = SSH.search(line)
     if match:
         stamp = SSH_TIME.match(line)
+        host = SSH_HOST.match(line[stamp.end():]) if stamp else None
         return {"source_ip": match["ip"] or match["invalid"], "timestamp": stamp[0] if stamp else None,
-                "event_type": "ssh_failure"}
+                "event_type": "ssh_failure", "target_host": host[1] if host else ""}
     match = SSH_ACCEPTED.search(line)
     if match:
         stamp = SSH_TIME.match(line)
-        return {"source_ip": match[1], "timestamp": stamp[0] if stamp else None, "event_type": "SSH Accepted"}
+        host = SSH_HOST.match(line[stamp.end():]) if stamp else None
+        return {"source_ip": match[1], "timestamp": stamp[0] if stamp else None, "event_type": "SSH Accepted",
+                "target_host": host[1] if host else ""}
     match = WEB.match(line)
     if match:
         ip, stamp, path, status, agent = match.groups()
@@ -87,9 +91,13 @@ class Detector:
         scan_burst = status in {"404", "403"} and self._burst(("web", ip), when.timestamp(), 15)
         if SCANNER.search(agent) or scan_burst:
             return ip, when, "Scanner Activity", "Suspicious"
+        if (len(status) == 3 and status.isdecimal() and status.startswith("5")) and path:
+            return ip, when, "HTTP Service Error", "Suspicious"
+        if event.casefold() in {"denied connection", "deny", "blocked", "drop", "firewall denied", "firewall denial"}:
+            return ip, when, "Firewall Denial", "Suspicious"
         return ip, when, event[:80] or "Observed Traffic", "Normal"
 
-    def ingest(self, db, name, contents, kind):
+    def ingest(self, db, name, contents, kind, source_kind="upload"):
         if kind == "json":
             parsed = json.loads(contents)
             records = parsed if isinstance(parsed, list) else [parsed]
@@ -110,14 +118,15 @@ class Detector:
             except (KeyError, ValueError, TypeError, OverflowError):
                 skipped += 1
                 continue
-            uid = hashlib.sha256(f"{name}\0{raw}".encode()).hexdigest()
+            identity = f"sample\0{name}" if source_kind == "sample" else name
+            uid = hashlib.sha256(f"{identity}\0{raw}".encode()).hexdigest()
             target = str(row.get("target_host") or "Local Host")[:80]
-            imported.append((uid, when.isoformat(), ip, target, event, severity, name, raw))
+            imported.append((uid, when.isoformat(), ip, target, event, severity, name, raw, source_kind))
         with db.connect(write=True) as conn:
             changes = conn.total_changes
             conn.executemany(
                 "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
-                "source_log,raw_line) VALUES (?,?,?,?,?,?,?,?)", imported,
+                "source_log,raw_line,source_kind) VALUES (?,?,?,?,?,?,?,?,?)", imported,
             )
             inserted = conn.total_changes - changes
         return {"inserted": inserted, "skipped": skipped, "duplicates": len(imported) - inserted}
@@ -130,6 +139,7 @@ class Tailer:
         self.stop = stop
         self.interval = interval
         self.positions = {}
+        self.unavailable = set()
         self.detector = Detector()
 
     def poll(self):
@@ -138,7 +148,9 @@ class Tailer:
                 with path.open("rb") as handle:
                     stat = os.fstat(handle.fileno())
                     identity = (stat.st_dev, stat.st_ino)
-                    old_identity, offset, discard = self.positions.get(path, (identity, stat.st_size, False))
+                    initial = 0 if path in self.unavailable else stat.st_size
+                    old_identity, offset, discard = self.positions.get(path, (identity, initial, False))
+                    self.unavailable.discard(path)
                     if old_identity != identity or stat.st_size < offset:
                         offset, discard = 0, False
                     handle.seek(offset)
@@ -151,11 +163,12 @@ class Tailer:
                         continue
                     end = data.rfind(b"\n") + 1
                     if end:
-                        self.detector.ingest(self.db, str(path), data[:end].decode("utf-8", errors="replace"), "log")
+                        self.detector.ingest(self.db, str(path), data[:end].decode("utf-8", errors="replace"), "log", "live")
                     tail = len(data) - end
                     discard = tail > MAX_LINE
                     self.positions[path] = (identity, offset + (len(data) if discard else end), discard)
             except OSError:
+                self.unavailable.add(path)
                 continue
 
     def status(self):

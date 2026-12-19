@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS incidents (
     severity TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'New',
     source_log TEXT NOT NULL,
+    source_kind TEXT NOT NULL DEFAULT 'legacy',
     raw_line TEXT NOT NULL
 );
 

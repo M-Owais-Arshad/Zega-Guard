@@ -45,7 +45,7 @@ def _deny_event(db, ip):
     with db.connect(write=True) as conn:
         conn.execute(
             "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
-            "source_log,raw_line) VALUES (?,?,?,?,?,?,?,?)",
+            "source_log,raw_line,source_kind) VALUES (?,?,?,?,?,?,?,?,'system')",
             (uid, utcnow(), ip, "CyberGuard", "Unauthorized Access", "High Risk", "access", ""),
         )
 
@@ -55,7 +55,7 @@ def _auth_incident(db, ip, username, event_type, severity):
     with db.connect(write=True) as conn:
         conn.execute(
             "INSERT OR IGNORE INTO incidents(incident_uid,timestamp,source_ip,target_host,event_type,severity,"
-            "source_log,raw_line) VALUES (?,?,?,?,?,?,?,?)",
+            "source_log,raw_line,source_kind) VALUES (?,?,?,?,?,?,?,?,'system')",
             (uid, utcnow(), ip, "Zega Guard Panel", event_type, severity, "auth", f"username={username}"),
         )
 

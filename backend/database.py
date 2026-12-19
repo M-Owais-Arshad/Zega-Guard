@@ -70,6 +70,10 @@ class Database:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(access_config)")}
             if "pending_previous_json" not in columns:
                 conn.execute("ALTER TABLE access_config ADD COLUMN pending_previous_json TEXT")
+            incident_columns = {row[1] for row in conn.execute("PRAGMA table_info(incidents)")}
+            if "source_kind" not in incident_columns:
+                conn.execute("ALTER TABLE incidents ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'legacy'")
+                conn.execute("UPDATE incidents SET source_kind='system' WHERE source_log IN ('access','auth')")
             new = conn.execute("INSERT OR IGNORE INTO access_config(id,updated_at) VALUES (1,?)", (utcnow(),))
             conn.execute("INSERT OR IGNORE INTO telegram_config(id,updated_at) VALUES (1,?)", (utcnow(),))
             if new.rowcount and not conn.execute("SELECT 1 FROM hosts LIMIT 1").fetchone():

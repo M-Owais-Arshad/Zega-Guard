@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api")
 class ResponseInput(BaseModel):
     status: Literal["New", "Investigating", "Resolved"]
     advisory: Literal["iptables", "ufw", "netsh", "aws"] | None = None
+    note: str = Field(default="", max_length=1000)
 
 
 class TelegramInput(BaseModel):
@@ -47,11 +48,13 @@ def advisory(platform, source):
 def respond(incident_id: int, payload: ResponseInput, request: Request, user: Admin):
     ip = request.state.client_ip
     with request.app.state.db.connect(write=True) as conn:
-        row = conn.execute("SELECT source_ip FROM incidents WHERE id=?", (incident_id,)).fetchone()
+        row = conn.execute("SELECT source_ip,source_kind FROM incidents WHERE id=?", (incident_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Incident not found")
         guidance = None
         if payload.advisory:
+            if row["source_kind"] == "sample":
+                raise HTTPException(400, "Firewall guidance is available for operational incidents")
             try:
                 guidance = advisory(payload.advisory, row["source_ip"])
             except ValueError as exc:
@@ -60,7 +63,7 @@ def respond(incident_id: int, payload: ResponseInput, request: Request, user: Ad
                          (row["source_ip"], "review", payload.advisory, guidance, utcnow()))
         conn.execute("UPDATE incidents SET status=? WHERE id=?", (payload.status, incident_id))
         audit(conn, user["username"], ip, "incident.respond", {"id": incident_id, "status": payload.status,
-                                                              "advisory": payload.advisory})
+                                                              "advisory": payload.advisory, "note": payload.note.strip()})
     return {"id": incident_id, "status": payload.status, "guidance": guidance}
 
 
@@ -123,7 +126,8 @@ def audit_events(request: Request, user: Admin, limit: int = Query(50, ge=1, le=
 def reports(request: Request, user: Admin, format: Literal["json", "html"] = "json"):
     with request.app.state.db.connect() as conn:
         incidents = [dict(row) for row in conn.execute(
-            "SELECT id,timestamp,source_ip,target_host,event_type,severity,status FROM incidents ORDER BY id DESC LIMIT 200")]
+            "SELECT id,timestamp,source_ip,target_host,event_type,severity,status FROM incidents "
+            "WHERE source_kind<>'sample' ORDER BY id DESC LIMIT 200")]
         guidance = [dict(row) for row in conn.execute(
             "SELECT target_ip,backend,command_text,created_at FROM firewall_rules ORDER BY id DESC LIMIT 200")]
     if format == "json":

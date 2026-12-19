@@ -15,6 +15,8 @@ from .zero_trust import normalize_ip
 router = APIRouter(prefix="/api")
 ALGORITHMS = ("bfs", "dfs", "ucs", "astar")
 SAMPLES = {"auth.log": "log", "nginx_access.log": "log", "firewall.csv": "csv"}
+Scope = Literal["all", "operations", "sample"]
+SCOPE_FILTER = "(?='all' OR (?='sample' AND source_kind='sample') OR (?='operations' AND source_kind<>'sample'))"
 
 
 class Upload(BaseModel):
@@ -77,23 +79,56 @@ def _host_values(payload):
 @router.get("/overview")
 def overview(request: Request, user: Admin):
     with request.app.state.db.connect() as conn:
-        incidents = {row[0]: row[1] for row in conn.execute("SELECT severity,COUNT(*) FROM incidents GROUP BY severity")}
+        incidents = {row[0]: row[1] for row in conn.execute(
+            "SELECT severity,COUNT(*) FROM incidents WHERE source_kind<>'sample' GROUP BY severity")}
+        open_counts = {row[0]: row[1] for row in conn.execute(
+            "SELECT status,COUNT(*) FROM incidents WHERE source_kind<>'sample' GROUP BY status")}
+        sample_count = conn.execute("SELECT COUNT(*) FROM incidents WHERE source_kind='sample'").fetchone()[0]
         hosts = conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0]
         links = conn.execute("SELECT COUNT(*) FROM links").fetchone()[0]
-        last = _rows(conn, "SELECT id,timestamp,event_type,source_ip,severity,status FROM incidents ORDER BY id DESC LIMIT 8")
+        last = _rows(conn, "SELECT id,timestamp,event_type,source_ip,severity,status,source_kind FROM incidents "
+                     "WHERE source_kind<>'sample' ORDER BY id DESC LIMIT 8")
     tailer = getattr(request.app.state, "tailer", None)
     return {"incidents": incidents, "hosts": hosts, "links": links, "recent": last,
-            "access": request.app.state.access.current(),
+            "access": request.app.state.access.current(), "open_counts": open_counts, "sample_count": sample_count,
             "monitored_logs": tailer.status() if tailer else []}
 
 
 @router.get("/incidents")
 def incidents(request: Request, user: Admin, severity: Literal["Normal", "Suspicious", "High Risk"] | None = None,
               status: Literal["New", "Investigating", "Resolved"] | None = None,
-              limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
+              limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+              scope: Scope = "all", q: str = Query("", max_length=120)):
+    term = q.strip().lower()
     with request.app.state.db.connect() as conn:
         return _rows(conn, "SELECT * FROM incidents WHERE (? IS NULL OR severity=?) AND (? IS NULL OR status=?) "
-                     "ORDER BY id DESC LIMIT ? OFFSET ?", (severity, severity, status, status, limit, offset))
+                     "AND " + SCOPE_FILTER + " AND (?='' OR instr(lower(event_type),?) OR instr(source_ip,?) "
+                     "OR instr(lower(target_host),?) OR instr(lower(source_log),?)) ORDER BY id DESC LIMIT ? OFFSET ?",
+                     (severity, severity, status, status, scope, scope, scope, term, term, term, term, term, limit, offset))
+
+
+def _matched_target(incident, hosts):
+    target = incident["target_host"].strip().casefold()
+    matches = [host["name"] for host in hosts if target in (host["name"].casefold(), host["ip"].casefold())]
+    if len(matches) == 1 and any(host["name"] == matches[0] and not host["is_isolated"] for host in hosts):
+        return matches[0]
+    return None
+
+
+@router.get("/incidents/{incident_id}")
+def incident_detail(incident_id: int, request: Request, user: Admin):
+    with request.app.state.db.connect() as conn:
+        row = conn.execute("SELECT * FROM incidents WHERE id=?", (incident_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Incident not found")
+        hosts = _rows(conn, "SELECT name,ip,is_isolated FROM hosts")
+        history = _rows(conn, "SELECT timestamp,actor,details FROM audit_logs WHERE event_action='incident.respond' "
+                        "AND CASE WHEN json_valid(details) THEN json_extract(details,'$.id') END=? "
+                        "ORDER BY id DESC LIMIT 30", (incident_id,))
+    return {**dict(row), "matched_host": _matched_target(row, hosts), "history": [
+        {"timestamp": entry["timestamp"], "actor": entry["actor"], **json.loads(entry["details"])}
+        for entry in history
+    ]}
 
 
 @router.post("/logs/ingest")
@@ -277,61 +312,30 @@ def ingest_sample(name: str, request: Request, user: Admin):
     path = ROOT / "sample_logs" / name
     if not path.is_file():
         raise HTTPException(404, "Sample log file missing")
-    summary = Detector().ingest(request.app.state.db, name, path.read_text(encoding="utf-8"), kind)
+    summary = Detector().ingest(request.app.state.db, name, path.read_text(encoding="utf-8"), kind, "sample")
     with request.app.state.db.connect(write=True) as conn:
         _audit(conn, request, user, "logs.sample_ingest", {"filename": name, **summary})
     return summary
 
 
 @router.post("/ai/auto-triage")
-def auto_triage(request: Request, user: Admin):
+def auto_triage(request: Request, user: Admin, scope: Scope = "operations"):
     db = request.app.state.db
     with db.connect() as conn:
-        pending = _rows(conn, "SELECT * FROM incidents WHERE status='New' ORDER BY id DESC LIMIT 50")
-        nodes, edges = _topology(conn)
-    if not pending:
-        return {"processed": 0, "traces": []}
-
-    active_names = [row["name"] for row in nodes if not row["is_isolated"]]
-    ip_map = {row["ip"]: row["name"] for row in nodes if not row["is_isolated"]}
-    goal = "Core Database" if "Core Database" in active_names else (active_names[-1] if active_names else "")
-    problem = SearchProblem(nodes, edges) if active_names else None
+        pending = _rows(conn, "SELECT id,event_type,severity,target_host FROM incidents WHERE status='New' AND "
+                        + SCOPE_FILTER + " ORDER BY CASE severity WHEN 'High Risk' THEN 0 WHEN 'Suspicious' THEN 1 "
+                        "ELSE 2 END, id DESC LIMIT 50", (scope, scope, scope))
+        hosts = _rows(conn, "SELECT name,ip,is_isolated FROM hosts")
     traces = []
-
-    with db.connect(write=True) as conn:
-        for row in pending:
-            severity = row["severity"]
-            new_status = "Resolved" if severity == "Normal" else "Investigating"
-            start = ip_map.get(row["source_ip"], active_names[0] if active_names else "")
-            route_info = {"path": [], "total_cost": None}
-            blast_count = 0
-            if problem and start and goal:
-                route_info = problem.search(start, goal, "astar")
-                blast_count = sum(1 for hops in problem.distances(start).values() if hops <= 2)
-
-            action_note = "Logged & closed" if new_status == "Resolved" else "Flagged for investigation"
-            if severity == "High Risk":
-                try:
-                    ip = normalize_ip(row["source_ip"])
-                    cmd = f"sudo ufw deny proto tcp from {ip} to any port 2098"
-                    conn.execute(
-                        "INSERT INTO firewall_rules(target_ip,action,backend,command_text,created_at) VALUES (?,?,?,?,?)",
-                        (ip, "review", "ufw", cmd, utcnow()),
-                    )
-                    action_note = "Generated UFW block rule"
-                except ValueError:
-                    pass
-
-            conn.execute("UPDATE incidents SET status=? WHERE id=?", (new_status, row["id"]))
-            traces.append({
-                "id": row["id"],
-                "event_type": row["event_type"],
-                "severity": severity,
-                "start_host": start or "N/A",
-                "astar_cost": route_info["total_cost"] if route_info["total_cost"] is not None else "Unreachable",
-                "blast_2hops": blast_count,
-                "new_status": new_status,
-                "action": action_note,
-            })
-        _audit(conn, request, user, "ai.auto_triage", {"processed": len(traces)})
-    return {"processed": len(traces), "traces": traces}
+    for row in pending:
+        if row["event_type"] == "HTTP Service Error":
+            recommendation = "Check application health and correlate with the upstream error log."
+        elif row["event_type"] == "Firewall Denial":
+            recommendation = "Confirm the denial matches the intended access policy."
+        elif row["severity"] == "Normal":
+            recommendation = "Review supporting activity before resolving this record."
+        else:
+            recommendation = "Inspect raw evidence and correlate activity on the affected service."
+        traces.append({"id": row["id"], "event_type": row["event_type"], "severity": row["severity"],
+                       "matched_host": _matched_target(row, hosts), "recommendation": recommendation})
+    return {"processed": len(traces), "traces": traces, "read_only": True}

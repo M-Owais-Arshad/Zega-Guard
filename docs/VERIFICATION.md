@@ -45,3 +45,41 @@ Implementation followed the five-phase order. At the user's direction, the phase
 ### Open Linux staging gates
 
 P5-02, P5-06, and P5-07 remain open. Completing them requires an authorized Debian/Ubuntu staging VPS and configured private Telegram recovery credentials. Verify installation and data permissions, systemd isolation, real IPv4 and IPv6 firewall behavior, coexistence with existing services, provider-console recovery, Telegram round-trip, and measured Linux idle RSS and CPU. Release acceptance stays open until those results are recorded.
+
+## Product workflow revision
+
+On 2026-12-19, the P2 acceptance run executed 31 passing backend tests with one browser test deferred to P4. The new checks cover scope separation, read-only triage, analyst notes, and log files created after startup.
+
+The final run of `python -B -m unittest discover -s tests -v` with Chrome enabled ran **32 tests in 33.242 seconds**. All passed with no skips. It covered SQLite migration, sample separation, late log creation, web service errors and firewall denials, then exercised the dashboard's investigation notes, history, recommendations, topology pivot, search, containment, recovery controls, and export. Browser checks also covered a 375px viewport and keyboard navigation. The desktop overview was reviewed visually. Python and both JavaScript modules passed syntax checks. The markup check verified 61 unique IDs and the stylesheet retained the seven required Stealth Carbon colors.
+
+Previously recorded incidents without reliable provenance are labeled historical. The migration preserves them. The staging firewall, live Telegram recovery, and Linux idle resource gates remain open.
+
+## Interactive topology verification
+
+On 2026-12-19, `python -B -m unittest discover -s tests -v` with Chrome enabled ran **32 tests in 34.371 seconds**, with no failures or skips. The browser exercised keyboard asset selection, configured service ports, matching incident evidence, zoom, fit, background pan, the asset picker, inventory disclosure, the Route Lab handoff, and a 375px viewport with asset focus. A separate Chrome run visually checked desktop and mobile layouts using a temporary inventory and a recorded HTTP service-error fixture. All three JavaScript modules passed syntax checks. The user's running loopback service returned HTTP 200 for the revised dashboard and topology module.
+
+## Console redesign verification
+
+On 2026-12-19, the requested Impeccable skill, version 4.13.16 at commit `46fe6de8d5e75961bf8c950f2b6126ca9044c7a6`, was installed in the global Codex skills directory and the project skills directory. SHA-256 manifests matched for all 68 files.
+
+The final Chrome-enabled `python -B -m unittest discover -s tests -v` passed **32 tests in 33.587 seconds** with no skips. Browser coverage includes sign-in, chart periods and selection, opening the latest incident from an activity bucket, keyboard navigation, mobile menu, mapped evidence, interactive topology, route selection, access confirmation controls, audit filtering, exporting, and sign-out. Desktop and 375px browser captures were visually reviewed with isolated data. A mobile fixture confirmed the recent-incidents table fit its container. The final Impeccable changed-file detector returned an empty findings list. The running local service returned a passing health check and HTTP 200 for the redesigned dashboard on port 2098. Linux staging remains open.
+
+## Screenshot-driven frontend audit
+
+On 2026-12-19, the Chrome-enabled `python -B -m unittest discover -s tests -v` passed **32 tests in 37.101 seconds** with no skips. The [audit ledger](FRONTEND_AUDIT.md) records the seven findings and their observed results under P4-16 through P4-18. Browser coverage includes initial focus, inventory spacing and keyboard dismissal, mobile layout, a three-host route, reduced motion, comparison and containment, training scope, the weekly calendar boundary, collection details, and opening a recorded incident from activity.
+
+Chrome captures at 1920px, 1440px, and 375px were reviewed using isolated fixture data. The final 1920px capture measured a 15px gap between the host form and its table. JavaScript syntax and 98 unique markup IDs passed checks. The seven required theme tokens are present. Six sampled contrast ratios measured 7.29:1 or higher. Impeccable reported zero changed-file findings. The live loopback service on port 2098 served the updated HTML and JS with HTTP 200.
+
+## Frontend motion verification
+
+On 2026-12-19, the final Chrome-enabled `python -B -m unittest discover -s tests -v` passed **32 tests in 39.927 seconds** with no skips. The suite verified view entrance motion, route motion in both preferences, dialog dismissal and focus restoration, the access countdown, download feedback, and the 375px dashboard. A separate 375px touch run opened the animated menu, loaded five training records, confirmed that an unchanged background response reused the table, and found zero animations running after settling.
+
+Direct Playwright captures in isolated Chrome sampled a four-host route and inventory entrance and exit in both preferences. Route steps finished within 405 ms in normal motion and appeared immediately in reduced motion. The first review identified that the backdrop disappeared abruptly on close. After the fix, editor and backdrop faded out together over 130 ms. The reviewer confirmed the recaptured exit in both modes, and all six final captures reported zero active animations after settling. The sampled frames verify visual states and CSS timing. They do not measure live frame pacing.
+
+JavaScript syntax and the Impeccable changed-file detector passed. The running local service returned HTTP 200 for the final stylesheet. The motion uses the existing build-free stack, limits animated properties to transform and opacity, and adds no periodic animation work.
+
+## Route Lab explanation and layout
+
+On 2026-12-19, the final Chrome-enabled `python -B -m unittest discover -s tests -v` passed **32 tests in 39.989 seconds** with no skips. The browser verified that Edge Gateway to Web Server returns a direct BFS route while the search order includes Admin Gateway. Switching to DFS and A* updated the expanded trace. The browser also checked keyboard focus and both formula explanations.
+
+Reviewed screenshots at 1440px and 375px with both detail panels open. The first mobile capture exposed page overflow from the comparison grid. The revised grid kept the document at 375px with horizontal scrolling contained in the table. Impeccable and JavaScript syntax checks passed, and the live service served the revised script and stylesheet on port 2098.

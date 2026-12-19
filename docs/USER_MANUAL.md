@@ -16,13 +16,13 @@ python run.py
 
 Open `http://127.0.0.1:2098/` and sign in with the password entered at setup. For a server installation, follow the [deployment guide](DEPLOYMENT.md).
 
-For the verification suite, install `httpx` in the development environment and run `python -m unittest discover -s tests -v`. To include the browser journey, install Playwright, set `CYBERGUARD_BROWSER_TEST=1`, and provide Chromium through Playwright or set `CYBERGUARD_BROWSER_EXECUTABLE` to an installed Chromium-compatible browser. The browser test uses port 2098 and a temporary database.
+For the verification suite, install `httpx` in the development environment and run `python -m unittest discover -s tests -v`. To include the browser journey, install Playwright, set `CYBERGUARD_BROWSER_TEST=1`, and provide Chromium through Playwright or set `CYBERGUARD_BROWSER_EXECUTABLE` to an installed Chromium-compatible browser. The browser test uses a temporary loopback port and database so it can run alongside the local dashboard.
 
 ## Investigate events
 
-Import one file at a time from `sample_logs/` in **Live Log Triage**. Use severity and status filters to find an incident. Select **Review** to read its log line, update its status, and optionally save remediation guidance. **Playbooks & Audit** provides audit history and report downloads.
+Import a production file in **Live Log Triage** under **Operations**, or switch to **Training samples** to practice on bundled logs. Training records stay out of the operational overview and incident reports. Search by event, source IP, target host, or log file. **Preview recommendations** supplies analyst review prompts without updating incidents. Select **Review** to inspect the raw evidence, record an investigation note, and explicitly save a status or remediation guidance. **Playbooks & Audit** provides audit history and report downloads.
 
-In **Network Topology**, edit the default example hosts and directed links. Use **AI Route Lab** to compare BFS, DFS, UCS, and A* or model isolated hosts and links. Containment comparisons leave the saved topology as it was.
+In **Network Topology**, select a card or choose an asset from **Find asset**. Drag the map background to pan. Use zoom and **Fit map** to change the view. The inspector shows configured connections, TCP or UDP ports, and recent operational events matching the asset's exact IP or recorded target. Use **Edit inventory** to add or edit hosts and directed links in a dialog. **Close editor** and Escape return you to the map. Open an active asset in **AI Route Lab** and choose a goal. Use the lab to compare BFS, DFS, UCS, and A* or model isolated hosts and links. Containment comparisons leave the saved topology as it was.
 
 ## Operate access recovery
 

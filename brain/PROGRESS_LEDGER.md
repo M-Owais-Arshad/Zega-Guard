@@ -2,14 +2,14 @@
 
 This is the authoritative implementation ledger. Follow [Rule 04](../rules/04-progress-ledger.md) for updates, verification, and phase closure. [tasks.json](tasks.json) is the phase summary. Record detailed verification results in [docs/VERIFICATION.md](../docs/VERIFICATION.md) and reference them in the task rows below.
 
-**Current phase:** P5 (partial). Phases P1-P4 are closed after local acceptance. P5 awaits Linux staging, live recovery, and resource verification. See [the consolidated verification record](../docs/VERIFICATION.md#consolidated-verification--2026-12-17).
+**Current phase:** P5 awaits Linux staging, live recovery, and resource verification. P4 is verified after the Route Lab explanation and layout revision.
 
 | Phase | Scope | Status | Closure evidence |
 | --- | --- | --- | --- |
 | P1 | Core database, authentication, and access middleware | complete | [Local acceptance](../docs/VERIFICATION.md#p1-core-evidence) |
-| P2 | Log triage, topology, and defensive AI analysis | complete | [Local acceptance](../docs/VERIFICATION.md#p2-telemetry-and-ai-evidence) |
+| P2 | Log triage, topology, and defensive AI analysis | complete | [Revised API, migration, and log checks](../docs/VERIFICATION.md#product-workflow-revision) |
 | P3 | Telegram recovery, firewall, remediation, and reports | complete | [Local acceptance](../docs/VERIFICATION.md#p3-recovery-and-response-evidence) |
-| P4 | Build-free dashboard | complete | [Local acceptance](../docs/VERIFICATION.md#p4-dashboard-evidence) |
+| P4 | Build-free dashboard | complete | [Route Lab explanation and layout](../docs/VERIFICATION.md#route-lab-explanation-and-layout) |
 | P5 | Deployment and release verification | partial | [Linux staging pending](../docs/VERIFICATION.md#open-linux-staging-gates) |
 
 Statuses are `planned`, `in_progress`, `partial`, `verification_pending`, `failed`, `blocked`, and `complete`. The evidence column holds a link to an observed result or a concise note describing remaining work.
@@ -48,6 +48,9 @@ Statuses are `planned`, `in_progress`, `partial`, `verification_pending`, `faile
 | P2-10 | Evaluate single-host and single-link containment options on a copy of the topology. Verify severed paths, cost increases, and unchanged saved topology. | complete | Single-node/edge options and topology preservation checked. [Evidence](../docs/VERIFICATION.md#p2-telemetry-and-ai-evidence) |
 | P2-11 | Wire search, comparison, and containment routes. Persist search runs and return traversal metrics and safely escaped SVG. | complete | Search routes, search persistence paths, and escaped SVG reviewed. [Evidence](../docs/VERIFICATION.md#p2-telemetry-and-ai-evidence) |
 | P2-12 | Run parser, tailer, topology, search, admissibility, and API tests. Recheck Phase 1 paths affected by the changes. | complete | Final telemetry, graph, and core regression suite. [Evidence](../docs/VERIFICATION.md#p2-telemetry-and-ai-evidence) |
+| P2-13 | Distinguish sample, uploaded, monitored, system, and historical records; isolate sample counts and support scoped incident search. | complete | Scoped import, overview, reports, and queries exercised. |
+| P2-14 | Turn bulk auto-triage into analyst-reviewed recommendations. Map incidents only to verified, unique topology matches. Preserve status and policy on preview. | complete | Read-only preview and unmatched asset behavior exercised. |
+| P2-15 | Cover monitored files created after startup and common SSH, web service, and firewall events; verify details against observed evidence. | complete | File creation, daemon increment, and detector checks passed. |
 
 ## P3 — Telegram recovery, firewall, remediation, and reports
 
@@ -79,6 +82,20 @@ Statuses are `planned`, `in_progress`, `partial`, `verification_pending`, `faile
 | P4-06 | Build access and Telegram settings. Verify the lockdown countdown, confirmation and rollback, credential masking, and bot connection-test feedback. | complete | Browser rollback and masked recovery settings. [Evidence](../docs/VERIFICATION.md#p4-dashboard-evidence) |
 | P4-07 | Build Playbooks and Audit. Verify audited actions and report exports. | complete | Audit view, authorized report download, and guidance API checks. [Evidence](../docs/VERIFICATION.md#p4-dashboard-evidence) |
 | P4-08 | Verify FastAPI static serving and end-to-end dashboard flows, including error and empty states and mobile and keyboard navigation. | complete | Desktop/mobile browser run, keyboard skip link, and overflow check. [Evidence](../docs/VERIFICATION.md#p4-dashboard-evidence) |
+| P4-09 | Redesign the Stealth Carbon shell, overview, and responsive view layouts around operational priorities and meaningful system state. | complete | Desktop visual review, mobile width, live state, and theme checked. |
+| P4-10 | Connect source-aware triage, incident evidence, notes, recommendations, and topology pivots. Separate training fixtures and live operations. | complete | Browser exercised the training and analyst workflows. |
+| P4-11 | Make graph results and recovery settings easier to understand and verify desktop/mobile workflows. | complete | Browser exercised search, containment, rollback, recovery settings, keyboard and audit. |
+| P4-12 | Replace the static topology preview with selectable inventory cards, directed service links, asset lookup, pan and zoom, and an asset inspector with evidence and route pivots. Verify desktop, keyboard, and mobile workflows. | complete | [Interactive topology verification](../docs/VERIFICATION.md#interactive-topology-verification) |
+| P4-13 | Install the requested Impeccable skill globally and locally and apply a fresh design specification to the sign-in and authenticated console. | complete | Verified 68 matching installed files; documented the new product and visual direction. |
+| P4-14 | Redesign the information hierarchy of all six views and add interactive telemetry, keyboard navigation, and clear loading and empty states. Preserve existing API operations and safety confirmations. | complete | Verified interactive activity, command menu, topology, route selection, access, and audit flows. |
+| P4-15 | Verify the redesigned desktop and mobile frontend with Chrome, rerun the application regression suite, and verify the app is available on port 2098. | complete | [Console redesign verification](../docs/VERIFICATION.md#console-redesign-verification) |
+| P4-16 | Audit the supplied screenshots against desktop, mobile, pointer, and keyboard behavior. Clarify inventory management and correct control spacing and focus. | complete | [Verified editor spacing, dismissal, and focus](../docs/FRONTEND_AUDIT.md) |
+| P4-17 | Align Route Lab and make the scope and state of sample records and Overview clear. | complete | [Verified route workbench, training scope, and Overview chart](../docs/FRONTEND_AUDIT.md) |
+| P4-18 | Refine the constrained palette and add purposeful motion with reduced-motion support. Verify the revised flows locally. | complete | [Verified palette, motion, and loopback serving](../docs/VERIFICATION.md#screenshot-driven-frontend-audit) |
+| P4-19 | Add shared motion for sign-in, view navigation, buttons, dialogs, disclosures, async feedback, and mobile navigation. | complete | Chrome verified keyboard focus, 375px touch navigation, and synchronized editor and backdrop fades. [Evidence](../docs/VERIFICATION.md#frontend-motion-verification) |
+| P4-20 | Animate chart data, triage results, topology selections, route hops and metrics, access countdown, and audit results. | complete | Route tracks finished within 405 ms, reduced route motion was absent, and unchanged triage polling left the rendered table intact. [Evidence](../docs/VERIFICATION.md#frontend-motion-verification) |
+| P4-21 | Verify motion in Chrome and reconcile the phase. | complete | 32 tests passed and final motion samples settled with zero running animations. Port 2098 served the revised stylesheet. [Evidence](../docs/VERIFICATION.md#frontend-motion-verification) |
+| P4-22 | Explain the Route Lab model and distinguish the returned route from the order in which hosts were examined. | complete | Verified sample BFS result, selected algorithm trace, accessible model details, and 375px fit. [Evidence](../docs/VERIFICATION.md#route-lab-explanation-and-layout) |
 
 ## P5 — Deployment and release verification
 
@@ -104,5 +121,12 @@ At each closure, add the phase ID, date, evidence references, and result of all 
 | P2 | 2026-12-17 | Log, topology, search, and containment scope checked | Fixture, graph, tailer, and API tests passed | Twelve tasks complete and core regressions passed | [P2 evidence](../docs/VERIFICATION.md#p2-telemetry-and-ai-evidence) |
 | P3 | 2026-12-17 | Recovery, firewall, response, and report contracts checked | Simulated Telegram and firewall checks plus API tests passed | Nine local tasks complete; live integrations tracked in P5 | [P3 evidence](../docs/VERIFICATION.md#p3-recovery-and-response-evidence) |
 | P4 | 2026-12-17 | Six views, theme, and API interactions covered | Desktop and mobile browser checks passed after loading-race repair | Eight tasks complete; final browser rerun passed | [P4 evidence](../docs/VERIFICATION.md#p4-dashboard-evidence) |
+| P2 | 2026-12-19 | Reconciled incident handling and simulator workflow gaps | 31 local backend tests passed, browser deferred to P4 | Checked P2-13 through P2-15 against API and log regression results | [Revision evidence](../docs/VERIFICATION.md#product-workflow-revision) |
+| P4 | 2026-12-19 | Six dashboard views checked against simulator parity and defensive workflows | 32 local tests passed, including Chrome desktop and mobile workflow | P4-09 through P4-11 closed; P5 live checks remain open | [Revision evidence](../docs/VERIFICATION.md#product-workflow-revision) |
+| P4 | 2026-12-19 | Reviewed the static-map feedback and verified saved-inventory workflows | 32 tests passed, including asset selection, pan, zoom, evidence, and mobile focus | P4-12 closed; updated module verified on the running local server | [Interactive topology verification](../docs/VERIFICATION.md#interactive-topology-verification) |
+| P4 | 2026-12-19 | Reconciled both skill installs and all six surfaces with the project contracts | 32 tests passed and the changed-file design scan returned no findings | P4-13 through P4-15 closed; the new console is served on port 2098 | [Console redesign verification](../docs/VERIFICATION.md#console-redesign-verification) |
+| P4 | 2026-12-19 | Mapped the screenshot findings and visual requests to seven acceptance checks and reconciled them with the P4 workflow and API | Reviewed desktop and mobile captures, verified theme tokens and motion, and reran 32 Chrome-enabled tests after fixing the zoom check's timing | Reconciled all seven findings with P4-16 through P4-18, the phase summary, and the running project on port 2098 | [Screenshot-driven frontend audit](../docs/VERIFICATION.md#screenshot-driven-frontend-audit) |
+| P4 | 2026-12-19 | Mapped shared motion, six dashboard views, sign-in, and reduced motion to P4-19 through P4-21 | Reviewed route and inventory frames, fixed the exit backdrop, and reran all 32 tests plus the 375px touch check | Matched the three tasks to final browser results and verified serving on port 2098 | [Frontend motion verification](../docs/VERIFICATION.md#frontend-motion-verification) |
+| P4 | 2026-12-19 | Matched the screenshot’s model and traversal issues to P4-22 and reviewed the API contract | Verified the sample route and checked-list differences in Chrome, fixed 375px overflow, and reran 32 tests | Reconciled P4-22 and the phase summary with visual results and the served assets | [Route Lab explanation and layout](../docs/VERIFICATION.md#route-lab-explanation-and-layout) |
 
 P5 has an open staging checkpoint. Scope and local artifact review are recorded. Implementation evidence covers local execution and static service checks. Final reconciliation remains open for the live release gates.

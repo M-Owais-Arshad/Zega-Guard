@@ -71,7 +71,7 @@ class LogTest(unittest.TestCase):
             self.assertEqual(detector.ingest(self.db, name, content, kind)["duplicates"], count)
         with self.db.connect() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM incidents WHERE severity='High Risk'").fetchone()[0], 1)
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM incidents WHERE severity='Suspicious'").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM incidents WHERE severity='Suspicious'").fetchone()[0], 2)
 
     def test_malformed_json_rows_and_threshold_boundaries(self):
         detector = Detector()
@@ -82,6 +82,7 @@ class LogTest(unittest.TestCase):
         self.assertTrue(all(detector.classify(web)[3] == "Normal" for _ in range(14)))
         self.assertEqual(detector.classify(web)[3], "Suspicious")
         self.assertEqual(detector.classify({**web, "timestamp": "2026-12-17T12:02:01+00:00"})[3], "Normal")
+        self.assertEqual(detector.classify({"source_ip": "192.0.2.22", "event_type": "Firewall Denial"})[3], "Suspicious")
 
     def test_tailer_partial_lines_rotation_truncation_and_unavailable_file(self):
         path = self.folder / "tail.log"
@@ -107,8 +108,48 @@ class LogTest(unittest.TestCase):
         with self.db.connect() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM incidents").fetchone()[0], 3)
 
+    def test_late_log_file_and_http_service_error(self):
+        path = self.folder / "new.log"
+        tailer = Tailer(self.db, (path,), threading.Event())
+        tailer.poll()
+        line = (ROOT / "sample_logs" / "nginx_access.log").read_text(encoding="utf-8").splitlines()[0]
+        path.write_text(line.replace('" 200 ', '" 502 ') + "\n", encoding="utf-8")
+        tailer.poll()
+        with self.db.connect() as conn:
+            event = conn.execute("SELECT event_type,source_kind FROM incidents").fetchone()
+        self.assertEqual(tuple(event), ("HTTP Service Error", "live"))
+
 
 class SocApiTest(AppCase):
+    def test_sample_isolation_review_notes_and_read_only_triage(self):
+        headers = self.sign_in()
+        sample = self.client.post("/api/logs/sample/auth.log", headers=headers)
+        self.assertEqual(sample.json()["inserted"], 5)
+        self.assertEqual(self.client.get("/api/overview", headers=headers).json()["incidents"], {})
+        self.assertEqual(self.client.get("/api/incidents?scope=operations", headers=headers).json(), [])
+        metadata = {"source_ip": "192.0.2.10", "target_host": "Web Server", "event_type": "Test incident"}
+        import json
+        for index, target in enumerate(("Web Server", "Unregistered")):
+            result = self.client.post("/api/logs/ingest", headers=headers, json={
+                "filename": f"event-{index}.json", "content": json.dumps({**metadata, "target_host": target})
+            })
+            self.assertEqual(result.json()["inserted"], 1)
+        queried = self.client.get("/api/incidents?scope=operations&q=web%20server", headers=headers).json()
+        self.assertEqual(len(queried), 1)
+        preview = self.client.post("/api/ai/auto-triage", headers=headers).json()
+        self.assertTrue(preview["read_only"])
+        self.assertEqual({trace["matched_host"] for trace in preview["traces"]}, {"Web Server", None})
+        identifier = queried[0]["id"]
+        self.assertEqual(self.client.get(f"/api/incidents/{identifier}", headers=headers).json()["status"], "New")
+        written = self.client.post(f"/api/incidents/{identifier}/respond", headers=headers,
+                                   json={"status": "Investigating", "note": "Checked source logs"})
+        self.assertEqual(written.status_code, 200)
+        detail = self.client.get(f"/api/incidents/{identifier}", headers=headers).json()
+        self.assertEqual(detail["history"][0]["note"], "Checked source logs")
+        self.assertEqual(detail["matched_host"], "Web Server")
+        report = self.client.get("/api/reports/export", headers=headers).json()
+        self.assertEqual(len(report["incidents"]), 2)
+
     def test_ingest_filter_response_exports_and_audit(self):
         headers = self.sign_in()
         raw = '{"source_ip":"192.0.2.22","event_type":"Test <operator>","target_host":"Safety sample"}'
