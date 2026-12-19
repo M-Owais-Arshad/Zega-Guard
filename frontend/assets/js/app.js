@@ -795,7 +795,7 @@ function renderAudit() {
   );
 }
 
-const views = { overview, triage, topology, ai, access, audit };
+const views = { overview, triage: signal => triage({ signal }), topology, ai, access, audit };
 
 function setMobileNav(open) {
   const topbar = document.querySelector(".topbar");
@@ -1012,8 +1012,8 @@ listen($("overview-import"), "click", async () => {
   $("upload").elements.file.focus();
 });
 listen($("activity-review"), "click", () => openIncident(state.activityReview));
-listen($("refresh-overview"), "click", overview);
-listen($("refresh-audit"), "click", audit);
+listen($("refresh-overview"), "click", () => overview());
+listen($("refresh-audit"), "click", () => audit());
 $("audit-filter").addEventListener("input", renderAudit);
 function applyFilters() {
   state.filters = fields($("filters"));

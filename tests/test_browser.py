@@ -77,6 +77,8 @@ class BrowserTest(unittest.TestCase):
             page.get_by_label("Password", exact=True).fill(ADMIN[1])
             page.get_by_role("button", name="Sign in").click()
             expect(page.get_by_role("heading", name="Security overview")).to_be_visible()
+            page.locator("#refresh-overview").click()
+            expect(page.locator("#message")).not_to_contain_text("AbortSignal")
 
             def nav(name):
                 if not page.locator("#sidebar").is_visible():
@@ -269,6 +271,8 @@ class BrowserTest(unittest.TestCase):
             expect(page.locator("#telegram-form input[name=token]")).to_have_value("")
 
             nav("Playbooks & Audit")
+            page.locator("#refresh-audit").click()
+            expect(page.locator("#message")).not_to_contain_text("AbortSignal")
             expect(page.get_by_role("cell", name="telegram.update")).to_be_visible()
             page.get_by_label("Filter this page").fill("telegram")
             expect(page.locator("#audit-events tbody tr")).to_have_count(1)

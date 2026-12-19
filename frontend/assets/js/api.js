@@ -14,14 +14,15 @@ export async function api(path, { method = "GET", data, download = false, signal
   const token = sessionStorage.getItem(key);
   if (token) headers.Authorization = `Bearer ${token}`;
   if (data !== undefined) headers["Content-Type"] = "application/json";
+  const validSignal = signal instanceof AbortSignal ? signal : undefined;
   const timeout = AbortSignal.timeout(45000);
-  const combined = signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : (signal || timeout);
+  const combined = validSignal && typeof AbortSignal.any === "function" ? AbortSignal.any([validSignal, timeout]) : (validSignal || timeout);
   let response;
   try {
     response = await fetch(`/api${path}`, { method, headers, signal: combined,
       body: data === undefined ? undefined : JSON.stringify(data) });
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (validSignal?.aborted) throw err;
     if (err?.name === "TimeoutError") {
       throw new Error("Request timed out — please retry");
     }
