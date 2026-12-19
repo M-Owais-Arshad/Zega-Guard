@@ -3,12 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c0d0f">
+  <meta name="description" content="Zega Guard Enterprise SOC Console">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238f1d28' stroke='%23e4e5e8' stroke-width='1.5' d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M9 12l2 2 4-4'/%3E%3C/svg%3E">
   <title>Zega Guard — Enterprise SOC</title>
   <link rel="stylesheet" href="/assets/css/cyberguard.css">
   <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
-  <a class="skip" href="#content">Skip to content</a>
+  <noscript><p class="noscript-banner">Zega Guard requires JavaScript enabled to run the SOC console.</p></noscript>
+  <a class="skip" href="#login">Skip to content</a>
 
   <main id="login" class="login">
     <form id="login-form" class="login-card">
@@ -91,7 +96,7 @@
     </aside>
 
     <main id="content" tabindex="-1">
-      <div class="topbar">
+      <header class="topbar">
         <div class="workspace-path">
           <button id="mobile-nav" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">Menu</button>
           <span class="workspace-root">Workspace</span><span aria-hidden="true">/</span><strong id="current-view">Overview</strong>
@@ -99,9 +104,9 @@
         <div class="topbar-pills">
           <button id="open-command" type="button" class="command-trigger"><span>Jump to</span><kbd>Ctrl K</kbd></button>
           <span id="connection-status" class="sys-pill" role="status">Connecting</span>
-          <span id="topbar-lockdown" class="badge neutral">Lockdown: Checking</span>
+          <span id="topbar-lockdown" class="badge neutral" role="status" aria-live="polite">Lockdown: Checking</span>
         </div>
-      </div>
+      </header>
 
       <p id="message" class="feedback" role="status" aria-live="polite"></p>
 
@@ -235,6 +240,7 @@
             <div><h2 id="inventory-title" tabindex="-1">Edit inventory</h2><p class="panel-sub">Add or update the hosts and connections displayed on the map.</p></div>
             <div class="actions"><button id="reset-topology" type="button">Restore sample topology</button><button id="close-topology" type="button">Close editor</button></div>
           </header>
+          <p id="topology-message" class="feedback" role="status" aria-live="polite"></p>
           <div class="columns">
           <article class="panel">
             <h2>Hosts</h2>
@@ -341,6 +347,7 @@
               <div class="form-actions">
                 <button class="primary">Save bot settings</button>
                 <button type="button" id="test-telegram">Test connection</button>
+                <button type="button" id="clear-telegram-token">Clear token</button>
               </div>
             </form>
           </article>
@@ -389,7 +396,7 @@
       <h2 id="incident-title">Incident details</h2>
       <dl id="incident-meta" class="incident-meta"></dl>
       <button id="incident-route" type="button" hidden>Open matched asset in Route Lab</button>
-      <details open><summary>Raw log evidence</summary><pre id="incident-raw"></pre></details>
+      <details open><summary>Raw log evidence</summary><div class="raw-toolbar"><button type="button" id="copy-raw" class="copy-btn">Copy raw log</button></div><pre id="incident-raw"></pre></details>
       <label>Status <select name="status"><option>New</option><option>Investigating</option><option>Resolved</option></select></label>
       <label>Remediation guidance <select name="advisory"><option value="">None</option><option value="iptables">iptables</option><option value="ufw">UFW</option><option value="netsh">Windows Firewall</option><option value="aws">AWS security group</option></select></label>
       <label>Investigation note <textarea name="note" maxlength="1000" rows="3" placeholder="Record what you verified or why the status changed"></textarea></label>
@@ -398,5 +405,13 @@
       <div class="actions"><button class="primary">Save response</button><button id="close-incident" type="button">Close</button></div>
     </form>
   </dialog>
+  <dialog id="confirm-dialog" class="panel confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirm action</h2>
+      <p id="confirm-body" class="panel-sub"></p>
+      <div class="actions"><button type="submit" value="confirm" id="confirm-ok" class="primary">Confirm</button><button type="submit" value="cancel" id="confirm-cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <div id="toast-stack" class="toast-stack" aria-hidden="true"></div>
 </body>
 </html>

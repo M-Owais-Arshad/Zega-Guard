@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -37,13 +37,14 @@ def _parse_trusted_proxies(raw):
     return tuple(networks)
 
 
-def _security_headers(response):
-    response.headers["Cache-Control"] = "no-store"
+def _security_headers(response, *, cache_control="no-store"):
+    response.headers["Cache-Control"] = cache_control
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        "form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
     return response
 
@@ -162,7 +163,12 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
                 chunks.append(chunk)
             request._body = b"".join(chunks)
         response = await call_next(request)
-        return _security_headers(response)
+        cache_control = "public, max-age=300" if request.url.path.startswith("/assets/") and response.status_code == 200 else "no-store"
+        return _security_headers(response, cache_control=cache_control)
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return Response(status_code=204)
 
     @app.get("/api/system/health")
     def health():

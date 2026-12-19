@@ -65,8 +65,10 @@ class BrowserTest(unittest.TestCase):
             page.set_default_timeout(10000)
             errors = []
             sources = []
+            not_found = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("request", lambda request: sources.append(request.url))
+            page.on("response", lambda response: not_found.append(response.url) if response.status == 404 else None)
             page.goto(base_url)
             self.assertEqual(page.evaluate("document.activeElement.tagName"), "BODY")
             self.assertEqual(page.locator(".login-card").evaluate("node => getComputedStyle(node).animationName"),
@@ -100,7 +102,8 @@ class BrowserTest(unittest.TestCase):
             expect(page.get_by_role("cell", name="198.51.100.12")).to_be_visible(timeout=18000)
             page.locator("#upload input").set_input_files(str(ROOT / "sample_logs" / "auth.log"))
             page.get_by_role("button", name="Import logs").click()
-            expect(page.get_by_text("Imported 5.")).to_be_visible()
+            expect(page.locator("#message").get_by_text("Imported 5.")).to_be_visible()
+            expect(page.locator("#toast-stack .toast").last).to_contain_text("Imported 5.")
             page.locator("#incidents").get_by_role("button", name="Review", exact=True).first.click()
             expect(page.locator("#incident-dialog")).to_be_visible(timeout=5000)
             page.locator("#incident-response select[name=status]").select_option("Investigating")
@@ -122,14 +125,21 @@ class BrowserTest(unittest.TestCase):
             expect(samples).to_have_attribute("aria-pressed", "true")
             page.get_by_role("button", name="Preview recommendations").click()
             expect(page.get_by_role("heading", name="Review recommendations")).to_be_visible()
-            expect(page.get_by_text("Incident statuses are unchanged.")).to_be_visible()
+            expect(page.locator("#message").get_by_text("Incident statuses are unchanged.")).to_be_visible()
             page.get_by_role("button", name="Operations", exact=True).click()
+            page.locator("#upload input").set_input_files({
+                "name": "xss.json", "mimeType": "application/json",
+                "buffer": b'{"source_ip":"192.0.2.5","target_host":"Web Server","event_type":"<img src=x onerror=window.__xss=1>"}'
+            })
+            page.get_by_role("button", name="Import logs").click()
+            expect(page.locator("#message").get_by_text("Imported 1.")).to_be_visible()
+            self.assertIsNone(page.evaluate("window.__xss"))
             page.locator("#upload input").set_input_files({
                 "name": "mapped.json", "mimeType": "application/json",
                 "buffer": b'{"source_ip":"192.0.2.1","target_host":"Web Server","event_type":"Mapped event"}'
             })
             page.get_by_role("button", name="Import logs").click()
-            expect(page.get_by_text("Imported 1.")).to_be_visible()
+            expect(page.locator("#message").get_by_text("Imported 1.")).to_be_visible()
             page.get_by_label("Search evidence").fill("Mapped event")
             page.get_by_role("button", name="Apply filters").click()
             page.locator("#incidents").get_by_role("row", name="Mapped event", exact=False).get_by_role(
@@ -173,6 +183,8 @@ class BrowserTest(unittest.TestCase):
             scroll_position = page.evaluate("scrollY")
             inventory_trigger.click()
             inventory = page.get_by_role("dialog", name="Edit inventory")
+            expect(inventory).to_be_visible()
+            expect(page.locator("#topology-editor #topology-message")).to_be_attached()
             expect(inventory.get_by_role("cell", name="Backup Vault", exact=True).first).to_be_visible()
             expect(inventory.get_by_role("heading", name="Edit inventory")).to_be_focused()
             self.assertEqual(page.evaluate("getComputedStyle(document.activeElement).outlineStyle"), "none")
@@ -247,7 +259,7 @@ class BrowserTest(unittest.TestCase):
             self.assertGreater(time_left, 0)
             self.assertLessEqual(time_left, 1)
             page.get_by_role("button", name="Roll back").click()
-            expect(page.get_by_text("Access policy restored.")).to_be_visible()
+            expect(page.locator("#message").get_by_text("Access policy restored.")).to_be_visible()
             page.locator("#telegram-form input[name=token]").fill("123456:sample-token_value-for-tests")
             page.get_by_label("Private admin Chat ID").fill("12345")
             page.get_by_label("Recovery username").fill("analyst")
@@ -262,10 +274,14 @@ class BrowserTest(unittest.TestCase):
             expect(page.locator("#audit-events tbody tr")).to_have_count(1)
             with page.expect_download() as download:
                 page.get_by_role("button", name="Download JSON").click()
-            self.assertEqual(download.value.suggested_filename, "cyberguard-report.json")
-            expect(page.get_by_text("Report download started.")).to_be_visible()
+            self.assertEqual(download.value.suggested_filename, "zega-guard-report.json")
+            expect(page.locator("#message").get_by_text("Report download started.")).to_be_visible()
 
             page.set_viewport_size({"width": 375, "height": 812})
+            for mobile_view in ("Live Log Triage", "Zero-Trust & Telegram", "Playbooks & Audit"):
+                nav(mobile_view)
+                expect(page.locator("#topbar-lockdown")).to_be_visible()
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 375)
             nav("Network Topology")
             page.locator("#map-asset-select").select_option("Backup Vault")
             expect(inspector.get_by_role("heading", name="Backup Vault")).to_be_visible()
@@ -305,5 +321,7 @@ class BrowserTest(unittest.TestCase):
             page.get_by_role("button", name="Sign out").click()
             expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
             self.assertEqual(errors, [])
+            self.assertEqual(not_found, [])
+            self.assertIsNone(page.evaluate("window.__xss"))
             self.assertTrue(all(url.startswith((f"{base_url}/", "data:")) for url in sources))
             browser.close()

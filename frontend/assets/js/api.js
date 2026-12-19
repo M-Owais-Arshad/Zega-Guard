@@ -1,4 +1,4 @@
-const key = "cyberguard.session";
+const key = "zega-guard.session";
 
 export function setToken(token) {
   if (token) sessionStorage.setItem(key, token);
@@ -9,23 +9,39 @@ export function hasToken() {
   return Boolean(sessionStorage.getItem(key));
 }
 
-export async function api(path, { method = "GET", data, download = false } = {}) {
+export async function api(path, { method = "GET", data, download = false, signal } = {}) {
   const headers = {};
   const token = sessionStorage.getItem(key);
   if (token) headers.Authorization = `Bearer ${token}`;
   if (data !== undefined) headers["Content-Type"] = "application/json";
+  const timeout = AbortSignal.timeout(45000);
+  const combined = signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : (signal || timeout);
   let response;
   try {
-    response = await fetch(`/api${path}`, { method, headers, signal: AbortSignal.timeout(45000),
+    response = await fetch(`/api${path}`, { method, headers, signal: combined,
       body: data === undefined ? undefined : JSON.stringify(data) });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (err?.name === "TimeoutError") {
+      throw new Error("Request timed out — please retry");
+    }
     document.dispatchEvent(new CustomEvent("service-connection", { detail: false }));
-    throw new Error("CyberGuard could not be reached");
+    throw new Error("Zega Guard could not be reached");
   }
   document.dispatchEvent(new CustomEvent("service-connection", { detail: true }));
-  if (response.ok) return download ? response.blob() : response.json();
+  if (response.ok) {
+    if (download) return response.blob();
+    if (response.status === 204) return null;
+    const text = await response.text();
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error("Unexpected response format from server");
+    }
+  }
   const result = await response.json().catch(() => ({}));
-  if (response.status === 401 && path !== "/auth/login") {
+  if (response.status === 401 && path !== "/auth/login" && token && sessionStorage.getItem(key) === token) {
     setToken("");
     document.dispatchEvent(new Event("session-expired"));
   }

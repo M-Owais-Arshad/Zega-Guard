@@ -4,9 +4,12 @@ import { TopologyMap } from "./topology.js";
 const $ = id => document.getElementById(id);
 const nav = [...document.querySelectorAll("[data-view]")];
 const state = { view: "overview", incidentOffset: 0, auditOffset: 0, pending: null, incident: null,
-  activityPeriod: 24, activityRows: null, activitySelection: null };
+  activityPeriod: 24, activityRows: null, activitySelection: null, viewRequest: 0, incidentRequest: 0,
+  overviewRequest: 0, auditRequest: 0, nextAccessPoll: 0, viewAbort: null, evidenceAbort: null,
+  countdownTimer: null, triageTimer: null };
 state.filters = { scope: "operations" };
 const pageSize = 30;
+const validViews = new Set(["overview", "triage", "topology", "ai", "access", "audit"]);
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -15,9 +18,37 @@ function element(tag, text, className) {
   return node;
 }
 
+function showToast(text, error = false) {
+  const stack = $("toast-stack");
+  if (!stack || !text) return;
+  const item = element("div", text, `toast${error ? " error" : ""}`);
+  stack.append(item);
+  while (stack.children.length > 3) stack.firstElementChild.remove();
+  setTimeout(() => item.remove(), error ? 6500 : 3500);
+}
+
 function feedback(text = "", error = false, target = $("message")) {
+  target.setAttribute("role", error ? "alert" : "status");
+  target.setAttribute("aria-atomic", "true");
   target.replaceChildren(...(text ? [element("span", text, "feedback-text")] : []));
   target.classList.toggle("error", error);
+  if (text && target === $("message")) showToast(text, error);
+}
+
+function confirmAction(title, body, okLabel = "Confirm") {
+  const dialog = $("confirm-dialog");
+  $("confirm-title").textContent = title;
+  $("confirm-body").textContent = body;
+  $("confirm-ok").textContent = okLabel;
+  return new Promise(resolve => {
+    const onClose = () => {
+      dialog.removeEventListener("close", onClose);
+      resolve(dialog.returnValue === "confirm");
+    };
+    dialog.returnValue = "cancel";
+    dialog.addEventListener("close", onClose);
+    dialog.showModal();
+  });
 }
 
 function listen(node, event, handler, target) {
@@ -32,11 +63,12 @@ function listen(node, event, handler, target) {
       feedback("", false, target);
       await handler(message);
     } catch (error) {
-      feedback(error.message, true, target);
+      if (error?.name !== "AbortError") feedback(error.message, true, target);
     } finally {
       if (trigger) {
         trigger.disabled = false;
         trigger.removeAttribute("aria-busy");
+        if (trigger === $("confirm-access") && state.pending) countdown();
       }
     }
   });
@@ -121,11 +153,11 @@ function actions(...buttons) {
   return wrapper;
 }
 
-function pages(container, size, offset, change) {
-  const previous = button("Previous", () => change(offset - pageSize));
+function pages(container, hasMore, offset, change) {
+  const previous = button("Previous", () => change(Math.max(0, offset - pageSize)));
   previous.disabled = offset === 0;
   const next = button("Next", () => change(offset + pageSize));
-  next.disabled = size < pageSize;
+  next.disabled = !hasMore;
   $(container).replaceChildren(previous, next);
 }
 
@@ -225,11 +257,14 @@ function renderActivity() {
   updateSelection(selected);
 }
 
-async function loadActivity() {
+async function loadActivity(signal, reqId) {
   try {
-    state.activityRows = await api("/incidents?scope=operations&limit=200");
+    const rows = await api("/incidents?scope=operations&limit=200", { signal });
+    if (reqId !== undefined && reqId !== state.overviewRequest) return;
+    state.activityRows = rows;
     renderActivity();
-  } catch {
+  } catch (error) {
+    if (error?.name === "AbortError") return;
     $("activity-chart").replaceChildren(element("p", "Activity unavailable. Refresh to retry.", "empty"));
     $("activity-detail").textContent = "";
     $("activity-review").hidden = true;
@@ -248,8 +283,10 @@ function effortCell(cost, maxCost) {
   return wrap;
 }
 
-async function overview() {
-  const result = await api("/overview");
+async function overview(signal) {
+  const reqId = ++state.overviewRequest;
+  const [result] = await Promise.all([api("/overview", { signal }), loadActivity(signal, reqId)]);
+  if (reqId !== state.overviewRequest) return;
   const lockdownOn = Boolean(result.access.lockdown_enabled);
   const topPill = $("topbar-lockdown");
   if (topPill) {
@@ -292,7 +329,6 @@ async function overview() {
     monitored.map(item => [item.path, statusBadge(item.state), item.bytes_read]),
     ["mono", "nowrap", "mono"]
   );
-  await loadActivity();
 }
 
 const sourceNames = { upload: "File import", live: "Live monitor", system: "Panel", sample: "Training sample", legacy: "Historical" };
@@ -304,7 +340,9 @@ function eventCell(row) {
 }
 
 async function openIncident(id) {
+  const reqId = ++state.incidentRequest;
   const detail = await api(`/incidents/${id}`);
+  if (reqId !== state.incidentRequest) return;
   state.incident = detail;
   $("incident-title").textContent = detail.event_type;
   $("incident-raw").textContent = detail.raw_line || "No raw log line available.";
@@ -330,7 +368,7 @@ async function openIncident(id) {
   if (!$("incident-dialog").open) $("incident-dialog").showModal();
 }
 
-async function triage({ background = false } = {}) {
+async function triage({ background = false, signal } = {}) {
   const samples = state.filters.scope === "sample";
   for (const toggle of document.querySelectorAll("[data-incident-scope]")) {
     toggle.setAttribute("aria-pressed", String(toggle.dataset.incidentScope === state.filters.scope));
@@ -341,13 +379,15 @@ async function triage({ background = false } = {}) {
   $("queue-title").textContent = samples ? "Training queue" : "Operational queue";
   $("queue-scope-note").textContent = samples ? "Practice records are excluded from operational totals."
     : "Imported operational logs and live collector events";
-  const query = new URLSearchParams({ limit: pageSize, offset: state.incidentOffset });
+  const query = new URLSearchParams({ limit: pageSize + 1, offset: state.incidentOffset });
   for (const [name, value] of Object.entries(state.filters)) if (value) query.set(name, value);
   const requestId = (state.triageRequest || 0) + 1;
   state.triageRequest = requestId;
-  const rows = await api(`/incidents?${query}`);
+  const rawRows = await api(`/incidents?${query}`, { signal });
   if (requestId !== state.triageRequest) return;
-  const snapshot = JSON.stringify([String(query), rows]);
+  const hasMore = rawRows.length > pageSize;
+  const rows = rawRows.slice(0, pageSize);
+  const snapshot = JSON.stringify([String(query), rows, hasMore]);
   if (background && snapshot === state.triageSnapshot) return;
   state.triageSnapshot = snapshot;
   $("queue-summary").textContent = rows.length
@@ -362,7 +402,7 @@ async function triage({ background = false } = {}) {
     ]),
     ["cell-wrap", "mono", "cell-wrap", "nowrap", "nowrap", "nowrap"]
   );
-  pages("incident-pages", rows.length, state.incidentOffset, offset => {
+  pages("incident-pages", hasMore, state.incidentOffset, offset => {
     state.incidentOffset = offset;
     return triage();
   });
@@ -424,9 +464,13 @@ function inspectAsset(host, connections) {
 }
 
 async function loadAssetEvidence(host, target) {
+  state.evidenceAbort?.abort();
+  const controller = new AbortController();
+  state.evidenceAbort = controller;
   try {
     const results = await Promise.all([host.name, host.ip].map(query =>
-      api(`/incidents?scope=operations&limit=30&q=${encodeURIComponent(query)}`)));
+      api(`/incidents?scope=operations&limit=30&q=${encodeURIComponent(query)}`, { signal: controller.signal })));
+    if (controller.signal.aborted) return;
     const byId = new Map();
     const name = host.name.trim().toLowerCase();
     for (const row of results.flat()) {
@@ -442,6 +486,7 @@ async function loadAssetEvidence(host, target) {
     }));
     if (!evidence.length) target.textContent = "No exact IP or target matches in recent records.";
   } catch (error) {
+    if (error?.name === "AbortError") return;
     target.textContent = error.message;
   }
 }
@@ -461,8 +506,11 @@ function editTopologyHost(host) {
   openInventory($("host-form").elements.name);
 }
 
-async function topology() {
-  const [{ hosts }, links] = await Promise.all([api("/topology/hosts"), api("/topology/links")]);
+async function topology(signal) {
+  const [{ hosts }, links] = await Promise.all([
+    api("/topology/hosts", { signal }),
+    api("/topology/links", { signal })
+  ]);
   assetMap.load(hosts, links);
   const exampleInventory = hosts.length && hosts.every(host =>
     /^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2001:db8(?::|$))/i.test(host.ip));
@@ -474,16 +522,34 @@ async function topology() {
   if (names.length > 1 && link.target_host.value === link.source_host.value) {
     link.target_host.value = names.find(name => name !== link.source_host.value);
   }
+  const delHost = row => {
+    const btn = element("button", "Delete");
+    btn.type = "button";
+    listen(btn, "click", async () => {
+      if (!await confirmAction("Delete host", `Delete ${row.name} and its connected links?`, "Delete host")) return;
+      await api(`/topology/hosts/${row.id}`, { method: "DELETE" });
+      await topology();
+      feedback(`Deleted host ${row.name}.`, false, $("topology-message"));
+    }, $("topology-message"));
+    return btn;
+  };
+  const delLink = row => {
+    const btn = element("button", "Delete");
+    btn.type = "button";
+    listen(btn, "click", async () => {
+      if (!await confirmAction("Delete link", `Delete link ${row.source_host} → ${row.target_host} (${row.port}/${row.protocol})?`, "Delete link")) return;
+      await api(`/topology/links/${row.id}`, { method: "DELETE" });
+      await topology();
+      feedback("Deleted link.", false, $("topology-message"));
+    }, $("topology-message"));
+    return btn;
+  };
   table(
     $("hosts"),
     ["Host", "IP", "Role", "CVSS", "Actions"],
     hosts.map(row => [
       row.name, row.ip, row.role, row.cvss_score,
-      actions(button("Edit", () => editTopologyHost(row)), button("Delete", async () => {
-        if (!window.confirm(`Delete ${row.name} and its links?`)) return;
-        await api(`/topology/hosts/${row.id}`, { method: "DELETE" });
-        await topology();
-      }))
+      actions(button("Edit", () => editTopologyHost(row)), delHost(row))
     ]),
     ["nowrap", "mono", "nowrap", "mono", "nowrap"]
   );
@@ -496,17 +562,14 @@ async function topology() {
         populate($("link-form"), { ...row, record_id: row.id });
         $("link-save").textContent = "Save link";
         link.source_host.focus();
-      }), button("Delete", async () => {
-        await api(`/topology/links/${row.id}`, { method: "DELETE" });
-        await topology();
-      }))
+      }), delLink(row))
     ]),
     ["nowrap", "nowrap", "mono", "nowrap", "nowrap"]
   );
 }
 
-async function ai() {
-  const { hosts } = await api("/topology/hosts");
+async function ai(signal) {
+  const { hosts } = await api("/topology/hosts", { signal });
   const names = hosts.filter(row => !row.is_isolated).map(row => row.name);
   const form = $("search-form").elements;
   const hadGoal = Boolean(form.goal_host.value);
@@ -575,10 +638,11 @@ function renderAnalysis(result) {
     traversal.append(traceSummary, traceBody);
     function showRoute(index) {
       const selected = result.results[index];
+      if (!selected) return;
       for (const [i, control] of [...routes.children].entries()) {
         control.setAttribute("aria-pressed", String(index === i));
       }
-      const [name, method] = searchMethods[selected.algorithm];
+      const [name, method] = searchMethods[selected.algorithm] || [String(selected.algorithm || "Search"), ""];
       const caption = selected.found ? `${name} route` : `${name} · No traversable route`;
       const flow = element("ol", undefined, "route-flow");
       flow.append(...selected.path.map(host => element("li", host)));
@@ -610,7 +674,7 @@ function renderAnalysis(result) {
     result.results.forEach((item, index) => {
       routes.append(button(searchMethods[item.algorithm][0], () => showRoute(index)));
     });
-    showRoute(0);
+    if (result.results.length) showRoute(0);
     if (result.results.length > 1) panel.append(routes);
     panel.append(map);
     const maxEffort = Math.max(0, ...result.results.map(item => Number(item.total_cost) || 0));
@@ -663,21 +727,24 @@ function countdown() {
   $("countdown").textContent = remaining ? `Confirm from an allowed IP within ${remaining}s.` : "Checking rollback status…";
   $("countdown-fill").style.setProperty("--time-left", String(Math.min(remaining / 60, 1)));
   $("confirm-access").disabled = remaining === 0;
-  if (!remaining && state.view === "access" && !state.loadingAccess) {
+  if (!remaining && !state.loadingAccess && Date.now() >= state.nextAccessPoll) {
     state.loadingAccess = true;
+    state.nextAccessPoll = Date.now() + 3000;
     refreshAccess().catch(error => feedback(error.message, true)).finally(() => { state.loadingAccess = false; });
   }
 }
 
 function showAccess(config) {
   populate($("access-form"), config);
+  const backupNote = config.backup_ip ? ` · Backup: ${config.backup_ip}` : "";
   $("access-summary").textContent = config.lockdown_enabled
-    ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}`
+    ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}${backupNote}`
     : "Lockdown is off. Enabling it starts a 60-second confirmation window.";
   $("topbar-lockdown").textContent = config.pending_confirm_until ? "Lockdown: Pending"
     : config.lockdown_enabled ? "Lockdown: Active" : "Lockdown: Off";
   $("topbar-lockdown").className = `badge ${config.pending_confirm_until ? "warning" : config.lockdown_enabled ? "risk" : "neutral"}`;
   state.pending = config.pending_confirm_until ? config : null;
+  state.nextAccessPoll = 0;
   countdown();
 }
 
@@ -694,17 +761,23 @@ function showBot(config) {
     : "Disabled. Save bot credentials and test the connection before relying on recovery.";
 }
 
-async function access() {
-  const [policy, bot] = await Promise.all([api("/access/config"), api("/telegram/config")]);
+async function access(signal) {
+  const [policy, bot] = await Promise.all([
+    api("/access/config", { signal }),
+    api("/telegram/config", { signal })
+  ]);
   showAccess(policy);
   showBot(bot);
 }
 
-async function audit() {
-  const rows = await api(`/audit?limit=${pageSize}&offset=${state.auditOffset}`);
-  state.auditRows = rows;
+async function audit(signal) {
+  const reqId = ++state.auditRequest;
+  const rawRows = await api(`/audit?limit=${pageSize + 1}&offset=${state.auditOffset}`, { signal });
+  if (reqId !== state.auditRequest) return;
+  const hasMore = rawRows.length > pageSize;
+  state.auditRows = rawRows.slice(0, pageSize);
   renderAudit();
-  pages("audit-pages", rows.length, state.auditOffset, offset => {
+  pages("audit-pages", hasMore, state.auditOffset, offset => {
     state.auditOffset = offset;
     return audit();
   });
@@ -713,7 +786,7 @@ async function audit() {
 function renderAudit() {
   const query = $("audit-filter").value.trim().toLowerCase();
   const rows = (state.auditRows || []).filter(row =>
-    [row.actor, row.source_ip, row.event_action].some(value => String(value).toLowerCase().includes(query)));
+    [row.actor, row.source_ip, row.event_action, row.details].some(value => String(value ?? "").toLowerCase().includes(query)));
   table(
     $("audit-events"),
     ["Time", "Actor", "Source", "Action", "Details"],
@@ -725,12 +798,23 @@ function renderAudit() {
 const views = { overview, triage, topology, ai, access, audit };
 
 function setMobileNav(open) {
+  const topbar = document.querySelector(".topbar");
+  if (topbar) document.documentElement.style.setProperty("--topbar-h", `${topbar.offsetHeight}px`);
   $("mobile-nav").setAttribute("aria-expanded", String(open));
   $("workspace").classList.toggle("nav-open", open);
+  for (const section of document.querySelectorAll("#content > section")) {
+    section.inert = open;
+  }
 }
 
 async function show(view, focus = true) {
+  if (!validViews.has(view)) view = "overview";
+  state.viewAbort?.abort();
+  const controller = new AbortController();
+  state.viewAbort = controller;
+  const reqId = ++state.viewRequest;
   state.view = view;
+  if (location.hash !== `#${view}`) history.replaceState(null, "", `#${view}`);
   setMobileNav(false);
   const section = $(view);
   section.inert = true;
@@ -747,10 +831,14 @@ async function show(view, focus = true) {
   window.scrollTo(0, 0);
   if (focus) $("content").focus({ preventScroll: true });
   try {
-    await views[view]();
+    await views[view](controller.signal);
+  } catch (error) {
+    if (reqId === state.viewRequest && error?.name !== "AbortError") throw error;
   } finally {
-    section.inert = false;
-    section.removeAttribute("aria-busy");
+    if (reqId === state.viewRequest) {
+      section.inert = false;
+      section.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -785,23 +873,71 @@ function openCommands() {
   $("command-query").focus();
 }
 
+function stopTimers() {
+  if (state.countdownTimer) clearInterval(state.countdownTimer);
+  if (state.triageTimer) clearInterval(state.triageTimer);
+  state.countdownTimer = null;
+  state.triageTimer = null;
+}
+
+function startTimers() {
+  stopTimers();
+  state.countdownTimer = setInterval(() => {
+    if (state.pending && !$("workspace").hidden) countdown();
+  }, 1000);
+  state.triageTimer = setInterval(() => {
+    if (state.view === "triage" && !$("workspace").hidden && !document.hidden && !$("incident-dialog").open
+        && state.incidentOffset === 0 && !$("triage").inert) {
+      triage({ background: true }).catch(error => feedback(error.message, true));
+    }
+  }, 15000);
+}
+
 function showLogin(message = "") {
+  stopTimers();
+  state.viewAbort?.abort();
+  state.evidenceAbort?.abort();
+  state.pending = null;
+  state.incident = null;
+  state.context = null;
+  state.auditRows = null;
+  state.activityRows = null;
+  state.triageSnapshot = null;
+  $("account").textContent = "";
+  $("access-form").reset();
+  $("telegram-form").reset();
+  $("telegram-form").elements.token.placeholder = "";
+  $("telegram-form").elements.password.placeholder = "";
+  $("toast-stack").replaceChildren();
+  feedback("");
+  document.querySelector(".skip")?.setAttribute("href", "#login");
   $("workspace").hidden = true;
   $("login").hidden = false;
   setMobileNav(false);
   if ($("command-dialog").open) $("command-dialog").close();
   if ($("incident-dialog").open) $("incident-dialog").close();
   if ($("topology-editor").open) $("topology-editor").close();
+  if ($("confirm-dialog").open) $("confirm-dialog").close();
   feedback(message, Boolean(message), $("login-message"));
   if (message) $("login-form").elements.username.focus({ preventScroll: true });
 }
 
 async function enter(user) {
   $("account").textContent = user.username;
+  document.querySelector(".skip")?.setAttribute("href", "#content");
   $("login").hidden = true;
   $("workspace").hidden = false;
-  await show("overview", false);
+  startTimers();
+  const requested = location.hash.replace(/^#/, "");
+  await show(validViews.has(requested) ? requested : "overview", false);
 }
+
+window.addEventListener("hashchange", () => {
+  const target = location.hash.replace(/^#/, "");
+  if (!$("workspace").hidden && validViews.has(target) && target !== state.view) {
+    show(target).catch(error => feedback(error.message, true));
+  }
+});
 
 listen($("login-form"), "submit", async () => {
   const form = $("login-form");
@@ -952,6 +1088,11 @@ listen($("incident-response"), "submit", async () => {
   if (state.view === "triage") await triage();
 }, $("guidance"));
 $("close-incident").addEventListener("click", () => $("incident-dialog").close());
+listen($("copy-raw"), "click", async () => {
+  const text = $("incident-raw").textContent || "";
+  if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+  feedback("Raw log copied.", false, $("guidance"));
+}, $("guidance"));
 $("map-zoom-in").addEventListener("click", () => assetMap.magnify(1.22));
 $("map-zoom-out").addEventListener("click", () => assetMap.magnify(1 / 1.22));
 $("map-fit").addEventListener("click", () => assetMap.fit());
@@ -984,16 +1125,17 @@ for (const [id, key, numbers, toggle] of [
     await api(record_id ? `${base}/${record_id}` : base, { method: record_id ? "PUT" : "POST", data });
     form.reset();
     await topology();
-    feedback(`Saved ${key}.`);
-  });
+    feedback(`Saved ${key}.`, false, $("topology-message"));
+  }, $("topology-message"));
 }
 listen($("reset-topology"), "click", async () => {
-  if (!window.confirm("Replace the current topology with the sample topology?")) return;
+  if (!await confirmAction("Restore sample topology", "Replace the current topology with the sample topology?", "Restore sample")) return;
   await api("/topology/reset", { method: "POST" });
   $("host-form").reset();
   $("link-form").reset();
   await topology();
-});
+  feedback("Restored sample topology.", false, $("topology-message"));
+}, $("topology-message"));
 listen($("search-form"), "submit", async event => {
   const data = fields($("search-form"));
   data.radius = Number(data.radius);
@@ -1030,32 +1172,33 @@ listen($("telegram-form"), "submit", async () => {
   showBot(await api("/telegram/config", { method: "PUT", data }));
   feedback("Telegram settings saved.");
 });
+listen($("clear-telegram-token"), "click", async () => {
+  if (!await confirmAction("Clear Telegram token", "Remove the saved Telegram bot token? Recovery polling will be disabled until a new token is saved.", "Clear token")) return;
+  const form = $("telegram-form");
+  const data = { ...fields(form), enabled: false, token: "" };
+  data.session_ttl_minutes = Number(data.session_ttl_minutes) || 15;
+  if (!data.password) delete data.password;
+  showBot(await api("/telegram/config", { method: "PUT", data }));
+  feedback("Saved Telegram token cleared.");
+});
 listen($("test-telegram"), "click", async () => {
   const result = await api("/telegram/test", { method: "POST" });
-  feedback(result.ok ? `Connected to @${result.bot_username}.` : "Telegram long polling is unavailable.", !result.ok);
+  const webhookNote = result.webhook_active ? " (Note: an active webhook may conflict with long polling.)" : "";
+  feedback(result.ok ? `Connected to @${result.bot_username}.${webhookNote}` : "Telegram long polling is unavailable.", !result.ok);
 });
 for (const item of document.querySelectorAll("[data-export]")) {
   listen(item, "click", async () => {
-    const format = item.dataset.export;
-    const blob = await api(`/reports/export?format=${format}`, { download: true });
+    const format = item.dataset.export === "html" ? "html" : "json";
+    const blob = await api(`/reports/export?format=${encodeURIComponent(format)}`, { download: true });
     const url = URL.createObjectURL(blob);
     const download = element("a");
     download.href = url;
-    download.download = `cyberguard-report.${format}`;
+    download.download = `zega-guard-report.${format}`;
     download.click();
     feedback("Report download started.");
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 }
-setInterval(() => {
-  if (state.view === "access" && !$("workspace").hidden) countdown();
-}, 1000);
-setInterval(() => {
-  if (state.view === "triage" && !$("workspace").hidden && !document.hidden && !$("incident-dialog").open
-      && state.incidentOffset === 0 && !$("triage").inert) {
-    triage({ background: true }).catch(error => feedback(error.message, true));
-  }
-}, 15000);
 
 if (hasToken()) {
   api("/auth/me").then(enter).catch(error => showLogin(error.message));

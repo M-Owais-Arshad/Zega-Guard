@@ -137,8 +137,10 @@ def reports(request: Request, user: Admin, format: Literal["json", "html"] = "js
             "SELECT target_ip,backend,command_text,created_at FROM firewall_rules ORDER BY id DESC LIMIT 200")]
     if format == "json":
         return JSONResponse({"incidents": incidents, "guidance": guidance},
-                            headers={"Content-Disposition": 'attachment; filename="cyberguard-report.json"'})
-    sections = ['<!doctype html><html lang="en"><meta charset="utf-8"><title>Zega Guard Security Report</title>',
+                            headers={"Content-Disposition": 'attachment; filename="zega-guard-report.json"'})
+    sections = ['<!doctype html><html lang="en"><head><meta charset="utf-8">',
+                '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',
+                '<title>Zega Guard Security Report</title></head><body>',
                 "<h1>Zega Guard Security Report</h1>"]
     for title, rows, keys in (
         ("Incidents", incidents, ("timestamp", "source_ip", "target_host", "event_type", "severity", "status")),
@@ -150,5 +152,5 @@ def reports(request: Request, user: Admin, format: Literal["json", "html"] = "js
         for row in rows:
             sections.append("<tr>" + "".join(f"<td>{escape(str(row[key]))}</td>" for key in keys) + "</tr>")
         sections.append("</tbody></table>")
-    return HTMLResponse("".join([*sections, "</html>"]),
-                        headers={"Content-Disposition": 'attachment; filename="cyberguard-report.html"'})
+    return HTMLResponse("".join([*sections, "</body></html>"]),
+                        headers={"Content-Disposition": 'attachment; filename="zega-guard-report.html"'})
