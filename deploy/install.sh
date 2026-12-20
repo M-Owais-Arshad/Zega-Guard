@@ -67,7 +67,8 @@ preflight_checks() {
 
   for p in "$TARGET_DIR" "$TARGET_DIR/backend" "$TARGET_DIR/brain" "$TARGET_DIR/frontend" \
            "$TARGET_DIR/frontend/assets" "$TARGET_DIR/frontend/assets/css" \
-           "$TARGET_DIR/frontend/assets/js" "$TARGET_DIR/bin" "$TARGET_DIR/.venv" \
+           "$TARGET_DIR/frontend/assets/img" "$TARGET_DIR/frontend/assets/js" \
+           "$TARGET_DIR/bin" "$TARGET_DIR/.venv" \
            "$TARGET_DIR/data" "$ENV_DIR"; do
     if [[ -L "$p" ]]; then
       die "Unexpected symlink at $p; aborting for safety."
@@ -129,8 +130,8 @@ deploy_files_and_venv() {
   usermod -aG adm zega-guard 2>/dev/null || true
 
   install -d -m 0755 "$TARGET_DIR" "$TARGET_DIR/backend" "$TARGET_DIR/brain" \
-    "$TARGET_DIR/frontend/assets/css" "$TARGET_DIR/frontend/assets/js" \
-    "$TARGET_DIR/bin" "$TARGET_DIR/sample_logs"
+    "$TARGET_DIR/frontend/assets/css" "$TARGET_DIR/frontend/assets/img" \
+    "$TARGET_DIR/frontend/assets/js" "$TARGET_DIR/bin" "$TARGET_DIR/sample_logs"
   install -d -o zega-guard -g zega-guard -m 0700 "$TARGET_DIR/data"
   install -d -o root -g zega-guard -m 0750 "$ENV_DIR"
 
@@ -138,6 +139,7 @@ deploy_files_and_venv() {
   install -m 0644 "$SOURCE_DIR/brain/db_schema.sql" "$TARGET_DIR/brain/"
   install -m 0644 "$SOURCE_DIR/frontend/index.html" "$TARGET_DIR/frontend/"
   install -m 0644 "$SOURCE_DIR"/frontend/assets/css/*.css "$TARGET_DIR/frontend/assets/css/"
+  install -m 0644 "$SOURCE_DIR"/frontend/assets/img/* "$TARGET_DIR/frontend/assets/img/"
   install -m 0644 "$SOURCE_DIR"/frontend/assets/js/*.js "$TARGET_DIR/frontend/assets/js/"
   install -m 0644 "$SOURCE_DIR"/sample_logs/* "$TARGET_DIR/sample_logs/"
   install -m 0644 "$SOURCE_DIR/run.py" "$SOURCE_DIR/requirements.txt" "$TARGET_DIR/"

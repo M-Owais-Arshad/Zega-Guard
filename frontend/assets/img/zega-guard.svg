@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="zegaPlate_guard" x1="12" y1="8" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3A6CE8"/>
+      <stop offset="52%" stop-color="#214BC4"/>
+      <stop offset="100%" stop-color="#10266E"/>
+    </linearGradient>
+    <linearGradient id="zegaInk_guard" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="24" fill="url(#zegaPlate_guard)"/>
+  <g transform="translate(20.00 21.40) scale(0.60)" opacity="0.22">
+    <path d="M35 0 H100 V24 L64 57 V33 H0 Z" fill="#08143D"/>
+    <path d="M65 100 H0 V76 L36 43 V67 H100 Z" fill="#08143D"/>
+  </g>
+  <g transform="translate(20.00 20.00) scale(0.60)">
+    <path d="M35 0 H100 V24 L64 57 V33 H0 Z" fill="url(#zegaInk_guard)"/>
+    <path d="M65 100 H0 V76 L36 43 V67 H100 Z" fill="url(#zegaInk_guard)"/>
+  </g>
+</svg>
