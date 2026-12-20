@@ -212,6 +212,7 @@ class CoreApiTest(AppCase):
             ("GET", "/api/incidents"),
             ("GET", "/api/topology/hosts"),
             ("GET", "/api/topology/links"),
+            ("POST", "/api/topology/discover-local"),
             ("GET", "/api/access/config"),
             ("GET", "/api/telegram/config"),
             ("GET", "/api/audit"),

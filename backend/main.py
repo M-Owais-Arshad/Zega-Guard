@@ -64,6 +64,7 @@ class AccessInput(BaseModel):
     whitelist_ip: str = Field(default="", max_length=64)
     backup_ip: str = Field(default="", max_length=64)
     enforce_kernel: bool = False
+    protected_ports: str = Field(default="2098", max_length=120)
 
 
 class Confirmation(BaseModel):
@@ -232,7 +233,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     def update_access(payload: AccessInput, request: Request, user: Admin):
         try:
             policy = Access.policy(payload.lockdown_enabled, payload.whitelist_ip, payload.backup_ip,
-                                   payload.enforce_kernel)
+                                   payload.enforce_kernel, payload.protected_ports)
             return app.state.access.set(policy, user["username"], request.state.client_ip)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc

@@ -84,8 +84,9 @@ class Firewall:
     def _desired(self, policy, version):
         if not (policy["lockdown_enabled"] and policy["enforce_kernel"]):
             return [], []
+        ports = policy.get("protected_ports") or self.ports
         comment = ["-m", "comment", "--comment", MARKER]
-        jump = ["-A", "INPUT", "-p", "tcp", "-m", "multiport", "--dports", self.ports, *comment, "-j", CHAIN]
+        jump = ["-A", "INPUT", "-p", "tcp", "-m", "multiport", "--dports", ports, *comment, "-j", CHAIN]
         entries = [["-A", CHAIN, "-i", "lo", *comment, "-j", "RETURN"]]
         for ip in (policy["whitelist_ip"], policy["backup_ip"]):
             if ip and ipaddress.ip_address(ip).version == version:
@@ -121,7 +122,7 @@ class Firewall:
             raise
 
     def _remote_apply(self, policy):
-        fields = ("lockdown_enabled", "whitelist_ip", "backup_ip", "enforce_kernel")
+        fields = ("lockdown_enabled", "whitelist_ip", "backup_ip", "enforce_kernel", "protected_ports")
         payload = json.dumps({key: policy[key] for key in fields}).encode() + b"\n"
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
@@ -187,7 +188,7 @@ def serve():
         if type(data["enforce_kernel"]) is not int or data["enforce_kernel"] not in (0, 1):
             raise ValueError("Invalid firewall setting")
         policy = Access.policy(data["lockdown_enabled"], data["whitelist_ip"], data["backup_ip"],
-                               data["enforce_kernel"])
+                               data["enforce_kernel"], data.get("protected_ports", ""))
         Firewall(enabled=True).apply(policy)
     except (KeyError, TypeError, ValueError, RuntimeError, OSError):
         print("error", flush=True)

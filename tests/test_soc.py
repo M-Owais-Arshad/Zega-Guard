@@ -223,3 +223,15 @@ class SocApiTest(AppCase):
         act = self.client.get("/api/overview/activity?hours=168", headers=headers)
         self.assertEqual(act.status_code, 200)
         self.assertIsInstance(act.json(), list)
+
+    def test_discover_local_server_upserts_host(self):
+        headers = self.sign_in()
+        first = self.client.post("/api/topology/discover-local", headers=headers)
+        self.assertEqual(first.status_code, 200)
+        body = first.json()
+        self.assertTrue(body["created"])
+        self.assertTrue(body["host"]["name"])
+        self.assertTrue(body["host"]["ip"])
+        second = self.client.post("/api/topology/discover-local", headers=headers)
+        self.assertEqual(second.status_code, 200)
+        self.assertFalse(second.json()["created"])

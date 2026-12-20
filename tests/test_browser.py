@@ -187,6 +187,7 @@ class BrowserTest(unittest.TestCase):
             inventory = page.get_by_role("dialog", name="Edit inventory")
             expect(inventory).to_be_visible()
             expect(page.locator("#topology-editor #topology-message")).to_be_attached()
+            expect(page.locator("#discover-local")).to_be_visible()
             expect(inventory.get_by_role("cell", name="Backup Vault", exact=True).first).to_be_visible()
             expect(inventory.get_by_role("heading", name="Edit inventory")).to_be_focused()
             self.assertEqual(page.evaluate("getComputedStyle(document.activeElement).outlineStyle"), "none")
@@ -254,6 +255,8 @@ class BrowserTest(unittest.TestCase):
 
             nav("Zero-Trust & Telegram")
             expect(page.locator("#use-my-ip")).to_be_visible()
+            page.locator('.port-presets button[data-port="22"]').click()
+            expect(page.locator('#access-form input[name=protected_ports]')).to_have_value("22, 2098")
             page.get_by_label("Primary IP").fill("198.51.100.8")
             page.get_by_label("Enable lockdown").check()
             page.get_by_role("button", name="Save access policy").click()

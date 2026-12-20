@@ -12,7 +12,7 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 | POST `/api/auth/password` | `current_password`, `new_password` (12–256 chars) | `ok` (revokes other sessions) |
 | GET `/api/auth/me` | None | `username`, `role` |
 | GET `/api/access/config` | None | Access fields, `pending_confirm_until`, `updated_at`, `client_ip`, `kernel_enforce_available` |
-| PUT `/api/access/config` | `lockdown_enabled`, optional `whitelist_ip`, `backup_ip`, `enforce_kernel` | Updated policy and confirmation version |
+| PUT `/api/access/config` | `lockdown_enabled`, optional `whitelist_ip`, `backup_ip`, `enforce_kernel`, `protected_ports` | Updated policy and confirmation version |
 | POST `/api/access/confirm` | Current `updated_at` from an allowed IP | Confirmed policy |
 | POST `/api/access/rollback` | None | Restored previous policy |
 | GET `/api/overview` | None | Operational incident and open counts, separate sample count, host and link counts, recent incidents, access status, monitored logs |
@@ -30,6 +30,7 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 | POST `/api/topology/links` | Link fields | Created link (201) |
 | PUT / DELETE `/api/topology/links/{id}` | Link fields for PUT | Updated link or `ok` |
 | POST `/api/topology/reset` | None | `ok` |
+| POST `/api/topology/discover-local` | None | Upserts the local server host with hostname, detected IP, and listening TCP ports |
 | POST `/api/ai/search` | `start_host`, `goal_host`, `algorithm`, optional `radius` | Single result in `results`, `blast_radius`, and `svg` |
 | POST `/api/ai/compare` | `start_host`, `goal_host`, optional `radius` | Four algorithm results, blast radius, and SVG |
 | GET `/api/ai/history` | None | Latest 20 persisted `search_runs` rows |

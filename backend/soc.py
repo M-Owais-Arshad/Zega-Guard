@@ -1,6 +1,10 @@
 import csv
 import json
+import re
+import shutil
+import socket
 import sqlite3
+import subprocess
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -277,6 +281,65 @@ def reset(request: Request, user: Admin):
         seed_topology(conn)
         _audit(conn, request, user, "topology.reset", {})
     return {"ok": True}
+
+
+def _detect_local_server():
+    hostname = (socket.gethostname() or "local-server").strip()[:80]
+    ip = "127.0.0.1"
+    probe = None
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect(("192.0.2.1", 80))
+        candidate = probe.getsockname()[0]
+        if candidate:
+            ip = normalize_ip(candidate)
+    except (OSError, ValueError):
+        pass
+    finally:
+        if probe is not None:
+            probe.close()
+    ports = []
+    ss_bin = shutil.which("ss")
+    if ss_bin:
+        try:
+            out = subprocess.run([ss_bin, "-tlnH"], capture_output=True, text=True, timeout=2, check=False).stdout
+            found = set()
+            for line in out.splitlines():
+                cols = line.split()
+                if len(cols) >= 4:
+                    match = re.search(r":(\d+)$", cols[3])
+                    if match:
+                        port = int(match.group(1))
+                        if 1 <= port <= 65535:
+                            found.add(port)
+            ports = sorted(found)[:15]
+        except (subprocess.SubprocessError, OSError, ValueError):
+            ports = []
+    return hostname, ip, ports
+
+
+@router.post("/topology/discover-local")
+def discover_local(request: Request, user: Admin):
+    name, ip, ports = _detect_local_server()
+    with request.app.state.db.connect(write=True) as conn:
+        existing = conn.execute("SELECT * FROM hosts WHERE name=? OR ip=? LIMIT 1", (name, ip)).fetchone()
+        if existing:
+            conn.execute("UPDATE hosts SET name=?,ip=?,role=? WHERE id=?",
+                         (name, ip, existing["role"] or "Local Server", existing["id"]))
+            host = dict(conn.execute("SELECT * FROM hosts WHERE id=?", (existing["id"],)).fetchone())
+            created = False
+        else:
+            count = conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0]
+            if count >= 120:
+                raise HTTPException(400, "Topology host limit reached (120)")
+            cur = conn.execute(
+                "INSERT INTO hosts(name,ip,role,cvss_score,x,y,is_isolated) VALUES (?,?,?,?,?,?,0)",
+                (name, ip, "Local Server", 5.0, 260, 220),
+            )
+            host = dict(conn.execute("SELECT * FROM hosts WHERE id=?", (cur.lastrowid,)).fetchone())
+            created = True
+        _audit(conn, request, user, "topology.discover_local", {"host": name, "ip": ip, "ports": ports, "created": created})
+    return {"host": host, "created": created, "ports": ports}
 
 
 def _search(payload, algorithms, db):

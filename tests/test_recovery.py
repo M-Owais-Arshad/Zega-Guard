@@ -224,3 +224,19 @@ class ConsoleTest(unittest.TestCase):
                 rules = client.get("/api/remediation/rules", headers=headers)
                 self.assertEqual(rules.status_code, 200)
                 self.assertEqual(rules.json(), [])
+
+    def test_per_service_protected_ports_in_firewall_and_access(self):
+        batches = []
+
+        def run(command, data=None):
+            if data:
+                batches.append(data)
+            return "-P INPUT ACCEPT\n"
+
+        fw = Firewall(enabled=True, ports=[2098], runner=run)
+        policy = Access.policy(True, "198.51.100.8", enforce=True, protected_ports="22, 5432, 2098, 22")
+        self.assertEqual(policy["protected_ports"], "22,2098,5432")
+        fw.apply(policy)
+        self.assertIn("--dports 22,2098,5432", batches[0])
+        with self.assertRaises(ValueError):
+            Access.policy(True, "198.51.100.8", protected_ports="99999")

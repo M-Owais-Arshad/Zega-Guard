@@ -759,8 +759,18 @@ function countdown() {
   }
 }
 
+function syncPortPresets() {
+  const input = $("access-form").elements.protected_ports;
+  if (!input) return;
+  const active = new Set(input.value.split(",").map(item => item.trim()).filter(Boolean));
+  for (const btn of document.querySelectorAll(".port-presets button[data-port]")) {
+    btn.setAttribute("aria-pressed", String(active.has(btn.dataset.port)));
+  }
+}
+
 function showAccess(config) {
   populate($("access-form"), config);
+  syncPortPresets();
   state.clientIp = config.client_ip || "";
   const useIpBtn = $("use-my-ip");
   if (useIpBtn) {
@@ -779,9 +789,10 @@ function showAccess(config) {
       : "";
   }
   const backupNote = config.backup_ip ? ` · Backup: ${config.backup_ip}` : "";
+  const portsNote = config.protected_ports ? ` · Ports: ${config.protected_ports}` : "";
   $("access-summary").textContent = config.lockdown_enabled
-    ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}${backupNote}`
-    : "Lockdown is off. Enabling it starts a 60-second confirmation window.";
+    ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}${backupNote}${portsNote}`
+    : `Lockdown is off. Enabling it starts a 60-second confirmation window.${portsNote}`;
   $("topbar-lockdown").textContent = config.pending_confirm_until ? "Lockdown: Pending"
     : config.lockdown_enabled ? "Lockdown: Active" : "Lockdown: Off";
   $("topbar-lockdown").className = `badge ${config.pending_confirm_until ? "warning" : config.lockdown_enabled ? "risk" : "neutral"}`;
@@ -1200,6 +1211,13 @@ for (const [id, key, numbers, toggle] of [
     feedback(`Saved ${key}.`, false, $("topology-message"));
   }, $("topology-message"));
 }
+listen($("discover-local"), "click", async () => {
+  const result = await api("/topology/discover-local", { method: "POST" });
+  await topology();
+  if (result.host?.name) assetMap.select(result.host.name, true);
+  const portText = result.ports?.length ? ` · Open ports: ${result.ports.join(", ")}` : "";
+  feedback(`${result.created ? "Added" : "Updated"} ${result.host.name} (${result.host.ip})${portText}.`, false, $("topology-message"));
+}, $("topology-message"));
 listen($("reset-topology"), "click", async () => {
   if (!await confirmAction("Restore sample topology", "Replace the current topology with the sample topology?", "Restore sample")) return;
   await api("/topology/reset", { method: "POST" });
@@ -1216,6 +1234,17 @@ listen($("search-form"), "submit", async event => {
   renderAnalysis(await api(`/ai/${action}`, { method: "POST", data }));
   if (action !== "containment") loadSearchHistory();
 });
+$("access-form").elements.protected_ports.addEventListener("input", syncPortPresets);
+for (const btn of document.querySelectorAll(".port-presets button[data-port]")) {
+  btn.addEventListener("click", () => {
+    const input = $("access-form").elements.protected_ports;
+    const set = new Set(input.value.split(",").map(item => item.trim()).filter(Boolean));
+    if (set.has(btn.dataset.port)) set.delete(btn.dataset.port);
+    else set.add(btn.dataset.port);
+    input.value = [...set].sort((a, b) => Number(a) - Number(b)).join(", ");
+    syncPortPresets();
+  });
+}
 listen($("use-my-ip"), "click", () => {
   if (state.clientIp && state.clientIp !== "127.0.0.1" && state.clientIp !== "::1") {
     $("access-form").elements.whitelist_ip.value = state.clientIp;

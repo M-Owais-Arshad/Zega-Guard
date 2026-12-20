@@ -241,7 +241,7 @@
         <dialog id="topology-editor" class="inventory-editor" aria-labelledby="inventory-title">
           <header class="inventory-toolbar">
             <div><h2 id="inventory-title" tabindex="-1">Edit inventory</h2><p class="panel-sub">Add or update the hosts and connections displayed on the map.</p></div>
-            <div class="actions"><button id="reset-topology" type="button">Restore sample topology</button><button id="close-topology" type="button">Close editor</button></div>
+            <div class="actions"><button id="discover-local" type="button" class="primary">Auto-detect this server</button><button id="reset-topology" type="button">Restore sample topology</button><button id="close-topology" type="button">Close editor</button></div>
           </header>
           <p id="topology-message" class="feedback" role="status" aria-live="polite"></p>
           <div class="columns">
@@ -327,6 +327,14 @@
               <label class="check span-full"><input type="checkbox" name="lockdown_enabled"> <span>Enable lockdown</span></label>
               <label>Primary IP <span class="ip-row"><input name="whitelist_ip" maxlength="64" placeholder="e.g. 203.0.113.10"><button type="button" id="use-my-ip">Use my IP</button></span></label>
               <label>Backup IP <input name="backup_ip" maxlength="64" placeholder="Optional failover IP"></label>
+              <label class="span-full">Protected service ports (TCP, comma-separated) <input name="protected_ports" maxlength="120" placeholder="2098, 22, 5432"></label>
+              <div class="port-presets span-full" role="group" aria-label="Service port presets">
+                <button type="button" data-port="2098">2098 · Zega Guard</button>
+                <button type="button" data-port="22">22 · SSH</button>
+                <button type="button" data-port="5432">5432 · Postgres</button>
+                <button type="button" data-port="3306">3306 · MySQL</button>
+                <button type="button" data-port="6379">6379 · Redis</button>
+              </div>
               <label class="check span-full"><input type="checkbox" name="enforce_kernel"> <span>Enforce with the Linux firewall</span></label>
               <p id="kernel-hint" class="panel-sub span-full" hidden></p>
               <div class="form-actions">

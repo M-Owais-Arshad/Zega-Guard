@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS access_config (
     whitelist_ip TEXT NOT NULL DEFAULT '',
     backup_ip TEXT NOT NULL DEFAULT '',
     enforce_kernel INTEGER NOT NULL DEFAULT 0,
+    protected_ports TEXT NOT NULL DEFAULT '2098',
     pending_confirm_until TEXT DEFAULT NULL,
     pending_previous_json TEXT DEFAULT NULL,
     updated_at TEXT NOT NULL

@@ -72,6 +72,8 @@ class Database:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(access_config)")}
             if "pending_previous_json" not in columns:
                 conn.execute("ALTER TABLE access_config ADD COLUMN pending_previous_json TEXT")
+            if "protected_ports" not in columns:
+                conn.execute("ALTER TABLE access_config ADD COLUMN protected_ports TEXT NOT NULL DEFAULT '2098'")
             incident_columns = {row[1] for row in conn.execute("PRAGMA table_info(incidents)")}
             if "source_kind" not in incident_columns:
                 conn.execute("ALTER TABLE incidents ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'legacy'")

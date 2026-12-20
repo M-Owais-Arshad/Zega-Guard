@@ -123,6 +123,9 @@ summary { cursor: pointer; color: #c5c7cd; padding: .55rem 0; font-size: .86rem;
 .ip-row input { flex: 1; min-width: 0; }
 .ip-row button { flex: none; white-space: nowrap; }
 #saved-playbooks pre { margin: 0; max-height: 4.5rem; font-size: .75rem; padding: .4rem .55rem; }
+.port-presets { display: flex; flex-wrap: wrap; gap: .4rem; }
+.port-presets button { min-height: 1.95rem; font-size: .76rem; padding: .22rem .58rem; }
+.port-presets button[aria-pressed=true] { background: #23364c; border-color: #577597; color: #d2e6ff; }
 #logout { justify-self: stretch; text-align: left; }
 #content { min-width: 0; }
 #content > section { max-width: 108rem; margin-inline: auto; padding: 2.25rem var(--pad) 3rem; }

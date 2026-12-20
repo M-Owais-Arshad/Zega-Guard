@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -8,7 +9,20 @@ from datetime import datetime, timedelta, timezone
 
 from .database import audit, utcnow
 
-POLICY = ("lockdown_enabled", "whitelist_ip", "backup_ip", "enforce_kernel")
+POLICY = ("lockdown_enabled", "whitelist_ip", "backup_ip", "enforce_kernel", "protected_ports")
+
+
+def normalize_ports(raw=""):
+    if raw is None or raw == "":
+        raw = os.getenv("ZEGA_GUARD_PORTS", "2098")
+    tokens = raw.split(",") if isinstance(raw, str) else [str(item) for item in raw]
+    parts = [part.strip() for part in tokens if part.strip()]
+    if not parts:
+        parts = ["2098"]
+    values = sorted({int(part) for part in parts})
+    if not values or len(values) > 15 or min(values) < 1 or max(values) > 65535:
+        raise ValueError("Configure between 1 and 15 valid protected TCP ports (1–65535)")
+    return ",".join(map(str, values))
 
 
 def normalize_ip(value):
@@ -86,7 +100,7 @@ class Access:
         )
 
     @staticmethod
-    def policy(enabled, whitelist="", backup="", enforce=False):
+    def policy(enabled, whitelist="", backup="", enforce=False, protected_ports=""):
         primary = normalize_ip(whitelist) if whitelist else ""
         secondary = normalize_ip(backup) if backup else ""
         if enabled and not primary:
@@ -96,7 +110,8 @@ class Access:
         if any(ipaddress.ip_address(ip).is_loopback or ipaddress.ip_address(ip).is_unspecified
                for ip in (primary, secondary) if ip):
             raise ValueError("Enter a non-loopback, specified address")
-        return dict(zip(POLICY, (int(enabled), primary, secondary, int(enforce))))
+        ports = normalize_ports(protected_ports)
+        return dict(zip(POLICY, (int(enabled), primary, secondary, int(enforce), ports)))
 
     def _apply_external(self, before, policy):
         if not (self.firewall and (before["enforce_kernel"] or policy["enforce_kernel"])):
@@ -108,7 +123,7 @@ class Access:
                 with self.db.connect(write=True) as conn:
                     conn.execute(
                         "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
-                        "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
+                        "protected_ports=?,pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
                         (*(before[key] for key in POLICY), before["pending_confirm_until"],
                          before["pending_previous_json"], before["updated_at"]),
                     )
@@ -123,7 +138,12 @@ class Access:
                 with self.db.connect(write=True) as conn:
                     before = self._read(conn)
                     if keep_kernel:
-                        policy = {**policy, "backup_ip": before["backup_ip"], "enforce_kernel": before["enforce_kernel"]}
+                        policy = {
+                            **policy,
+                            "backup_ip": before["backup_ip"],
+                            "enforce_kernel": before["enforce_kernel"],
+                            "protected_ports": before.get("protected_ports", "2098"),
+                        }
                         if policy["backup_ip"] == policy["whitelist_ip"]:
                             policy["backup_ip"] = ""
                     pending = bool(policy["lockdown_enabled"])
@@ -135,7 +155,7 @@ class Access:
                     audit(conn, actor, ip, "access.recover" if recovery else "access.update", policy)
                     conn.execute(
                         "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
-                        "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
+                        "protected_ports=?,pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
                         (*(policy[key] for key in POLICY), deadline, previous, utcnow()),
                     )
                     result = self._public(self._read(conn))
@@ -167,10 +187,11 @@ class Access:
                 if not deadline or (expired_only and deadline > utcnow()):
                     return None
                 old = json.loads(before["pending_previous_json"]) if before["pending_previous_json"] else self.policy(False)
+                old.setdefault("protected_ports", before.get("protected_ports", "2098"))
                 audit(conn, actor, ip, "access.rollback", {"automatic": expired_only})
                 conn.execute(
                     "UPDATE access_config SET lockdown_enabled=?,whitelist_ip=?,backup_ip=?,enforce_kernel=?,"
-                    "pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
+                    "protected_ports=?,pending_confirm_until=?,pending_previous_json=?,updated_at=? WHERE id=1",
                     (*(old[key] for key in POLICY), None, None, utcnow()),
                 )
                 result = self._public(self._read(conn))

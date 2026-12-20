@@ -150,3 +150,10 @@ Re-audited HTML/JS IDs (0 duplicates, 0 missing), XSS sinks (0), CyberGuard hits
   - `brain/godfather_masterplan.md` & `brain/requirements.md`: Removed remaining local `G:\ZetaVPN\...` stylesheet paths.
   - `tests/test_core.py`: Expanded `test_protected_routes_require_auth` to **14 routes** (adding `/api/auth/password`, `/api/overview/activity`, `/api/ai/history`, `/api/remediation/rules`) and verified `429` throttling on password change.
 - **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **42 tests in 73.185s — OK (0 failures, 0 errors, 0 skips)**.
+
+## Per-Service Zero-Trust Port Isolation & Local Server Discovery — 2026-12-20
+
+- **Per-Service Ports (`protected_ports`):** Added `protected_ports` column and auto-migration to `access_config` (`brain/db_schema.sql`, `backend/database.py`), validated 1–15 unique TCP ports in `Access.policy()` (`backend/zero_trust.py`), passed dynamic ports through `Firewall._desired()` / `_remote_apply()` / `serve()` (`backend/firewall.py`), and added editable input + preset buttons (`2098`, `22`, `5432`, `3306`, `6379`) on Zero-Trust & Telegram (`frontend/index.html`, `zega-guard.css`, `app.js`).
+- **Local Server Auto-Detect (`POST /api/topology/discover-local`):** Added `_detect_local_server()` (hostname, local IP route probe, best-effort `ss -tlnH` listening TCP ports) and upsert endpoint (`backend/soc.py`) wired to **Auto-detect this server** in **Edit inventory**.
+- **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **44 tests in 76.903s — OK (0 failures, 0 errors, 0 skips)**.
+- **New Tests:** `test_per_service_protected_ports_in_firewall_and_access`, `test_discover_local_server_upserts_host`, updated 15-route `401` sweep, and browser checks for `#discover-local` and port preset toggle.
