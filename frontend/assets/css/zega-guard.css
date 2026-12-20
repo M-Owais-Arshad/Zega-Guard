@@ -88,8 +88,6 @@ summary { cursor: pointer; color: #c5c7cd; padding: .55rem 0; font-size: .86rem;
 .login-art { background: #16171a; border-left: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; }
 .login-diagram { width: min(72%, 35rem); aspect-ratio: 1; position: relative; display: grid; place-items: center; }
 .login-diagram-logo { width: 24%; aspect-ratio: 1; border-radius: 18px; z-index: 2; box-shadow: 0 12px 32px rgba(33, 75, 196, .35); display: block; }
-.login-diagram b { display: grid; place-items: center; width: 22%; aspect-ratio: 1; border: 1px solid #d95862; background: #3d2025;
-  color: #fff; font-size: clamp(1.5rem, 4vw, 3rem); font-weight: 680; border-radius: 12px; z-index: 2; }
 .diagram-orbit { position: absolute; border: 1px solid #355494; border-radius: 50%; aspect-ratio: 1; }
 .orbit-outer { width: 82%; border-color: #243559; }.orbit-middle { width: 65%; }.orbit-inner { width: 47%; border-color: #4d7df0; }
 .diagram-axis { position: absolute; background: #2a3f6e; }.axis-x { width: 100%; height: 1px; }.axis-y { height: 100%; width: 1px; }
@@ -425,9 +423,9 @@ button[aria-busy=true] { opacity: .72; }
   #content > section:not([hidden]) > :nth-child(n+3) { animation-delay: 70ms; }
   dialog[open] { animation: panel-arrival 240ms var(--ease-out) backwards; }
   .nav-open .sidebar, details[open] > :not(summary) { animation: layer-arrival 200ms var(--ease-out) backwards; }
-  .diagram-orbit, .diagram-point, .login-diagram b, .login-diagram-logo { animation: selection-in 460ms var(--ease-out) backwards; }
+  .diagram-orbit, .diagram-point, .login-diagram-logo { animation: selection-in 460ms var(--ease-out) backwards; }
   .diagram-point, .orbit-inner { animation-delay: 95ms; }
-  .login-diagram b, .login-diagram-logo { animation-delay: 155ms; }
+  .login-diagram-logo { animation-delay: 155ms; }
 
   button:not(.asset-card), .sidebar nav svg, .command-arrow {
     transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);

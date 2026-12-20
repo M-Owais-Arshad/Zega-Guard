@@ -141,7 +141,7 @@ class Detector:
             identity = f"sample\0{name}" if source_kind == "sample" else name
             uid = hashlib.sha256(f"{identity}\0{raw}".encode()).hexdigest()
             target = str(row.get("target_host") or "Local Host")[:80]
-            imported.append((uid, when.isoformat(), ip, target, event, severity, name, raw, source_kind))
+            imported.append((uid, when.astimezone(timezone.utc).isoformat(timespec="microseconds"), ip, target, event, severity, name, raw, source_kind))
         with db.connect(write=True) as conn:
             changes = conn.total_changes
             conn.executemany(
@@ -153,14 +153,14 @@ class Detector:
 
 
 class Tailer:
-    def __init__(self, db, paths, stop, interval=5):
+    def __init__(self, db, paths, stop, interval=5, detector=None):
         self.db = db
         self.paths = tuple(Path(path) for path in paths)
         self.stop = stop
         self.interval = interval
         self.positions = {}
         self.unavailable = set()
-        self.detector = Detector()
+        self.detector = detector or Detector()
 
     def poll(self):
         for path in self.paths:
@@ -208,6 +208,6 @@ class Tailer:
         while not self.stop.is_set():
             try:
                 self.poll()
-            except (csv.Error, ValueError, sqlite3.OperationalError):
+            except Exception:
                 logging.getLogger(__name__).warning("A log batch could not be read")
             self.stop.wait(self.interval)

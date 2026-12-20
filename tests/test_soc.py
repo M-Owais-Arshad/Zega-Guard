@@ -240,3 +240,20 @@ class SocApiTest(AppCase):
         self.assertEqual(second.status_code, 200)
         self.assertFalse(second.json()["created"])
         self.assertEqual(second.json()["removed_samples"], 0)
+
+    def test_ingest_normalizes_non_utc_timestamps_to_utc(self):
+        import json
+        from datetime import datetime, timezone
+        now_local = datetime.now(timezone.utc).isoformat()
+        headers = self.sign_in()
+        res = self.client.post("/api/logs/ingest", headers=headers, json={
+            "filename": "tz.json",
+            "content": json.dumps({"source_ip": "198.51.100.77", "timestamp": now_local.replace("+00:00", "+05:00"),
+                                   "event_type": "TZ Test"}),
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["inserted"], 1)
+        rows = self.client.get("/api/incidents?scope=operations&q=TZ+Test", headers=headers).json()
+        self.assertTrue(rows[0]["timestamp"].endswith("+00:00"))
+        act = self.client.get("/api/overview/activity?hours=24", headers=headers).json()
+        self.assertTrue(any(item["id"] == rows[0]["id"] for item in act))

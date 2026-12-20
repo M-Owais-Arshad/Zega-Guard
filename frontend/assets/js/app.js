@@ -178,7 +178,9 @@ function renderActivity() {
   const now = Date.now();
   const today = new Date(now);
   const localMidnight = offset => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset).getTime();
-  const start = shortRange ? now - count * step : localMidnight(1 - count);
+  const bucketEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(),
+    today.getHours() + 2 - (today.getHours() % 2)).getTime();
+  const start = shortRange ? bucketEnd - count * step : localMidnight(1 - count);
   const buckets = Array.from({ length: count }, (_, i) => ({
     start: shortRange ? start + step * i : localMidnight(i + 1 - count),
     end: shortRange ? start + step * (i + 1) : localMidnight(i + 2 - count),
@@ -210,7 +212,8 @@ function renderActivity() {
     $("activity-review").hidden = true;
     return;
   }
-  const selected = state.activitySelection ?? totals.findLastIndex(Boolean);
+  const foundIndex = totals.findLastIndex(Boolean);
+  const selected = Math.max(0, Math.min(buckets.length - 1, state.activitySelection ?? (foundIndex >= 0 ? foundIndex : 0)));
   const formatter = new Intl.DateTimeFormat(undefined, shortRange ? { hour: "numeric" } : { weekday: "short" });
   const compactClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", hourCycle: "h23" });
   const detailClock = new Intl.DateTimeFormat(undefined, shortRange ? { hour: "numeric", minute: "2-digit" }
@@ -248,7 +251,8 @@ function renderActivity() {
   const updateSelection = index => {
     const bucket = buckets[index];
     bars.forEach((bar, barIndex) => bar.setAttribute("aria-pressed", String(index === barIndex)));
-    detail.textContent = `${detailClock.format(bucket.start)} · ${bucket.counts["High Risk"]} high risk · ${bucket.counts.Suspicious} suspicious · ${bucket.counts.Normal} normal`;
+    const rangeLabel = shortRange ? `${detailClock.format(bucket.start)} – ${detailClock.format(bucket.end)}` : detailClock.format(bucket.start);
+    detail.textContent = `${rangeLabel} · ${bucket.counts["High Risk"]} high risk · ${bucket.counts.Suspicious} suspicious · ${bucket.counts.Normal} normal`;
     state.activityReview = bucket.latest?.id;
     $("activity-review").hidden = !state.activityReview;
   };

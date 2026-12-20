@@ -126,7 +126,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         bot = TelegramBot(db, access, access.stopped, transport=telegram)
         application.state.bot = bot
         workers = [threading.Thread(target=access.watch, daemon=True, name="zega-guard-access")]
-        tailer = Tailer(db, log_paths, access.stopped) if log_paths else None
+        tailer = Tailer(db, log_paths, access.stopped, detector=detector) if log_paths else None
         application.state.tailer = tailer
         if tailer:
             workers.append(threading.Thread(target=tailer.run, daemon=True, name="zega-guard-logs"))

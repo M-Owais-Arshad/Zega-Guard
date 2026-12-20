@@ -103,7 +103,7 @@ def overview(request: Request, user: Admin):
 def overview_activity(request: Request, user: Admin, hours: int = Query(24)):
     if hours not in (24, 168):
         raise HTTPException(400, "hours must be 24 or 168")
-    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="microseconds")
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours + 24)).isoformat(timespec="microseconds")
     with request.app.state.db.connect() as conn:
         return _rows(
             conn,
