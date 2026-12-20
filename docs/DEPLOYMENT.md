@@ -2,11 +2,10 @@
 
 ## Install and sign in
 
-1. On Debian or Ubuntu, make Python 3.10+, its venv package, and systemd available. Run `sudo bash deploy/install.sh` from the project checkout. The installer creates the `zega-guard` user and installs under `/opt/zega-guard`.
-2. Create the first administrator with `sudo -u zega-guard /opt/zega-guard/.venv/bin/python /opt/zega-guard/run.py --bootstrap-admin admin`. Enter the password at the prompt.
-3. Connect through an existing private management path. The service binds to `127.0.0.1:2098` by default. Use a loopback tunnel or an existing HTTPS reverse proxy for remote access.
-4. For a reverse proxy, add its exact peer address to `ZEGA_GUARD_TRUSTED_PROXIES` in `/etc/zega-guard/zega-guard.env`. Configure that proxy to overwrite `X-Forwarded-For` with one verified client address. Restart only `zega-guard.service` after changing Zega Guard settings. The installer leaves existing proxy and firewall policies in place.
-5. `ZEGA_GUARD_LOG_PATHS` lists colon-separated files on Linux. Grant the service user read access only to the intended logs, including after rotation. The watcher starts at the existing end of each file. Upload archived logs through triage to process earlier entries.
+1. On Debian or Ubuntu, make Python 3.10+, its venv package, and systemd available. Run `sudo bash install.sh` from the project checkout. The installer creates the `zega-guard` user, installs under `/opt/zega-guard`, and bootstraps the initial administrator automatically (printing the generated password once if none exists).
+2. Connect through an existing private management path. The service binds to `127.0.0.1:2098` by default. Use a loopback tunnel or an HTTPS reverse proxy (see [deploy/Caddyfile.example](../deploy/Caddyfile.example)). For direct public HTTP access in staging/demos, run `sudo ZEGA_HOST=0.0.0.0 bash install.sh`.
+3. For a reverse proxy, add its exact peer address to `ZEGA_GUARD_TRUSTED_PROXIES` in `/etc/zega-guard/zega-guard.env`. Configure that proxy to overwrite `X-Forwarded-For` with one verified client address. Restart only `zega-guard.service` after changing Zega Guard settings. The installer leaves existing proxy and firewall policies in place.
+4. `ZEGA_GUARD_LOG_PATHS` lists colon-separated files on Linux. Grant the service user read access only to the intended logs, including after rotation. The watcher starts at the existing end of each file. Upload archived logs through triage to process earlier entries.
 
 ## Optional kernel enforcement
 

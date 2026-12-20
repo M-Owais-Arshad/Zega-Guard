@@ -89,3 +89,21 @@ class Database:
                         sidecar.chmod(0o600)
         finally:
             conn.close()
+
+    def prune(self, *, max_incidents=10_000, max_audit=10_000, max_runs=1_000, max_rules=1_000):
+        """Remove expired sessions and trim unbounded operational tables to fixed row caps."""
+        now = utcnow()
+        limits = (
+            ("incidents", int(max_incidents)),
+            ("audit_logs", int(max_audit)),
+            ("search_runs", int(max_runs)),
+            ("firewall_rules", int(max_rules)),
+        )
+        with self.connect(write=True) as conn:
+            conn.execute("DELETE FROM sessions WHERE expires_at<=?", (now,))
+            for table, cap in limits:
+                if cap >= 1:
+                    conn.execute(
+                        f"DELETE FROM {table} WHERE id NOT IN (SELECT id FROM {table} ORDER BY id DESC LIMIT ?)",
+                        (cap,),
+                    )

@@ -104,15 +104,20 @@ def containment(hosts, links, start, goal):
         return {"baseline_cost": baseline, "options": []}
     relevant = set(base.distances(start)) & set(base.distances(goal, reverse=True))
     options = []
-    candidates = [("host", name) for name in sorted(relevant - {start, goal})]
-    candidates.extend(("link", row["id"]) for row in links
-                      if row["source_host"] in relevant and row["target_host"] in base.edges[row["source_host"]]
-                      and row["target_host"] in relevant and not row["is_blocked"])
-    for kind, value in candidates:
+    candidates = [("host", name, name) for name in sorted(relevant - {start, goal})]
+    candidates.extend(
+        ("link", row["id"], f"{row['source_host']} -> {row['target_host']}"
+         + (f" ({row['protocol']}/{row['port']})" if row.get("protocol") and row.get("port") else ""))
+        for row in links
+        if row["source_host"] in relevant and row["target_host"] in base.edges[row["source_host"]]
+        and row["target_host"] in relevant and not row["is_blocked"]
+    )
+    for kind, value, label in candidates:
         problem = SearchProblem(hosts, links, excluded_host=value if kind == "host" else None,
                                 excluded_link=value if kind == "link" else None)
         cost = problem.search(start, goal, "astar")["total_cost"]
-        options.append({"type": kind, "target": value, "remaining_cost": cost, "disconnected": cost is None,
+        options.append({"type": kind, "target": value, "label": label, "remaining_cost": cost,
+                        "disconnected": cost is None,
                         "cost_increase": None if cost is None else cost - baseline})
     options.sort(key=lambda item: (not item["disconnected"], -(item["cost_increase"] or 0)))
     return {"baseline_cost": baseline, "options": options}

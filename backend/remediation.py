@@ -127,6 +127,15 @@ def audit_events(request: Request, user: Admin, limit: int = Query(50, ge=1, le=
                                                  (limit, offset))]
 
 
+@router.get("/remediation/rules")
+def saved_rules(request: Request, user: Admin):
+    with request.app.state.db.connect() as conn:
+        return [dict(row) for row in conn.execute(
+            "SELECT id,target_ip,action,backend,command_text,applied,created_at FROM firewall_rules "
+            "ORDER BY id DESC LIMIT 50"
+        )]
+
+
 @router.get("/reports/export")
 def reports(request: Request, user: Admin, format: Literal["json", "html"] = "json"):
     with request.app.state.db.connect() as conn:

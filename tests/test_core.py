@@ -220,3 +220,32 @@ class CoreApiTest(AppCase):
             with self.subTest(method=method, path=path):
                 response = self.client.request(method, path)
                 self.assertEqual(response.status_code, 401)
+
+    def test_password_change_invalidates_other_sessions(self):
+        first = self.sign_in()
+        second = self.sign_in()
+        new_pw = "Updated-Strong-Pass-2026!"
+        bad = self.client.post("/api/auth/password", headers=first,
+                               json={"current_password": "wrong-password", "new_password": new_pw})
+        self.assertEqual(bad.status_code, 403)
+        ok = self.client.post("/api/auth/password", headers=first,
+                              json={"current_password": ADMIN[1], "new_password": new_pw})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me", headers=first).status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me", headers=second).status_code, 401)
+
+    def test_database_prune_enforces_caps(self):
+        db = self.app.state.db
+        with db.connect(write=True) as conn:
+            for i in range(6):
+                conn.execute(
+                    "INSERT INTO audit_logs(timestamp,actor,source_ip,event_action,details) VALUES ('2026-01-01','a','127.0.0.1',?, '{}')",
+                    (f"evt.{i}",),
+                )
+            conn.execute(
+                "INSERT INTO sessions(token_hash,user_id,client_ip,expires_at,created_at) VALUES ('old',1,'127.0.0.1','2000-01-01','2000-01-01')"
+            )
+        db.prune(max_audit=3)
+        with db.connect() as conn:
+            self.assertLessEqual(conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0], 3)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM sessions WHERE token_hash='old'").fetchone()[0], 0)

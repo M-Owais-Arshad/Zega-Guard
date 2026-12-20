@@ -1,0 +1,10 @@
+# Optional Caddy HTTPS reverse proxy for Zega Guard
+# Replace soc.example.com with your domain pointing to this VPS.
+# Also set ZEGA_GUARD_TRUSTED_PROXIES=127.0.0.1 in /etc/zega-guard/zega-guard.env
+# and keep ZEGA_GUARD_HOST=127.0.0.1 so traffic flows only over TLS.
+
+soc.example.com {
+	reverse_proxy 127.0.0.1:2098 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}

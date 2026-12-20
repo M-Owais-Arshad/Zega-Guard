@@ -9,12 +9,14 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 | GET `/api/system/health` | None | Status |
 | POST `/api/auth/login` | `username`, `password` | `token`, `expires_at`, `username`, `role` |
 | POST `/api/auth/logout` | None | `ok` |
+| POST `/api/auth/password` | `current_password`, `new_password` (12–256 chars) | `ok` (revokes other sessions) |
 | GET `/api/auth/me` | None | `username`, `role` |
-| GET `/api/access/config` | None | Access fields, `pending_confirm_until`, `updated_at` |
+| GET `/api/access/config` | None | Access fields, `pending_confirm_until`, `updated_at`, `client_ip`, `kernel_enforce_available` |
 | PUT `/api/access/config` | `lockdown_enabled`, optional `whitelist_ip`, `backup_ip`, `enforce_kernel` | Updated policy and confirmation version |
 | POST `/api/access/confirm` | Current `updated_at` from an allowed IP | Confirmed policy |
 | POST `/api/access/rollback` | None | Restored previous policy |
 | GET `/api/overview` | None | Operational incident and open counts, separate sample count, host and link counts, recent incidents, access status, monitored logs |
+| GET `/api/overview/activity` | Optional `hours` (`24` or `168`) | Up to 2,000 operational incident timestamps & severities for the selected window |
 | GET `/api/incidents` | Optional `severity`, `status`, `scope`, `q`, `limit`, `offset` | Array of incidents, newest ID first |
 | GET `/api/incidents/{id}` | None | Incident, matched target host if unique and active, and recent response history |
 | POST `/api/logs/ingest` | `filename`, `content` as JSON text | Counts for `inserted`, `skipped`, and `duplicates` |
@@ -30,11 +32,13 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 | POST `/api/topology/reset` | None | `ok` |
 | POST `/api/ai/search` | `start_host`, `goal_host`, `algorithm`, optional `radius` | Single result in `results`, `blast_radius`, and `svg` |
 | POST `/api/ai/compare` | `start_host`, `goal_host`, optional `radius` | Four algorithm results, blast radius, and SVG |
-| POST `/api/ai/containment` | `start_host`, `goal_host` | Baseline effort and ranked single-host or single-link isolation options |
+| GET `/api/ai/history` | None | Latest 20 persisted `search_runs` rows |
+| POST `/api/ai/containment` | `start_host`, `goal_host` | Baseline effort and ranked single-host or single-link isolation options (with readable `label`) |
 | GET `/api/telegram/config` | None | Public settings with `bot_token_masked` and `password_set` |
 | PUT `/api/telegram/config` | `enabled`, `admin_chat_id`, `bot_username`, optional `token`, `password`, and `session_ttl_minutes` | Public settings |
 | POST `/api/telegram/test` | None | `ok`, `bot_username`, and `webhook_active` |
 | GET `/api/audit` | Optional `limit`, `offset` | Audit records, newest ID first |
+| GET `/api/remediation/rules` | None | Latest 50 saved `firewall_rules` entries |
 | GET `/api/reports/export` | `format=json` or `format=html` | Download containing up to 200 incidents and 200 guidance entries |
 
 ## Field conventions

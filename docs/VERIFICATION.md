@@ -125,3 +125,16 @@ Follow-up remediation tracked in [brain/AUDIT_REMEDIATION_LEDGER.md](../brain/AU
 - **Full Test Suite:** 37/37 non-browser tests passed in `task-897`, and Chrome-enabled `tests/test_browser.py` passed (`1 test in 30.344s — OK`) after scoping duplicate `#message`/`#toast-stack` locators (**38/38 total, 0 failures, 0 errors, 0 skips**).
 - **New Browser E2E Coverage:** Zero 404s on load, XSS payload plain-text safety (`window.__xss` undefined), `#topbar-lockdown` visible at 375px, 375px no-overflow across all 6 views, `#topology-message` attached inside `#topology-editor`, and `zega-guard-report.json` download filename.
 - **Remaining Open Gates:** Live Linux VPS staging gates (`P5-02`, `P5-06`, `P5-07`) remain open pending an authorized Debian/Ubuntu VPS and live Telegram bot.
+
+## Product Oddities, Gaps & Hygiene Remediation — 2026-12-20
+
+Addressed all 5 categories from the deep product & repo audit (UX oddities, unused backend features, docs/dependency drift, repo hygiene, and long-term production gaps).
+
+- **Implemented Changes:**
+  - `backend/database.py` & `backend/main.py`: Added `Database.prune()` (cleans expired `sessions` and trims `incidents`, `audit_logs`, `search_runs`, `firewall_rules` on startup), `POST /api/auth/password` (`Auth.change_password()` revoking all other sessions), and `client_ip` / `kernel_enforce_available` on `GET /api/access/config`.
+  - `backend/ai_search.py`, `backend/soc.py`, `backend/remediation.py`: Added human-readable `label` to containment link options, `GET /api/ai/history`, `GET /api/overview/activity?hours=24|168` (up to 2,000 operational events), and `GET /api/remediation/rules`.
+  - `frontend/index.html`, `zega-guard.css`, `app.js`: Added Change password dialog, `"Use my IP"` button and `#kernel-hint` status explanation, `Recent search runs` history drawer in AI Route Lab, `Saved remediation playbooks` table with Copy buttons in Playbooks & Audit, `Friction` column in Links table, `Advisory` column in incident history, `sample_count` badge on Training samples toggle, and window-scoped activity chart loading.
+  - `requirements.txt`, `deploy/Caddyfile.example`, `README.md`, `docs/DEPLOYMENT.md`, `docs/API_SPEC.md`, `brain/security_checklist.md`, `PROJECT_HANDOFF_GUIDE.md`: Pinned compatible ranges for direct dependencies, added HTTPS Caddy reverse proxy template, synced loopback-default vs `ZEGA_HOST=0.0.0.0` docs, updated PBKDF2 count to `600,000`, and removed local `G:\` paths and ZetaVPN references from docs.
+- **Syntax & Hygiene:** `py_compile` passed on **18 files**; `node --check` passed on `api.js`, `app.js`, `topology.js`; LF check passed; `bash -n install.sh deploy/install.sh` passed.
+- **Full Chrome-Enabled Test Suite:** `ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v` ran **42 tests in 71.621s — OK (0 failures, 0 errors, 0 skips)**.
+- **New Tests:** `test_password_change_invalidates_other_sessions`, `test_database_prune_enforces_caps`, `test_ai_history_activity_and_containment_labels`, `test_access_metadata_and_remediation_rules_endpoint`, and browser assertions for `#search-history-box`, `#saved-playbooks`, `#use-my-ip`, and `#open-password` dialog.

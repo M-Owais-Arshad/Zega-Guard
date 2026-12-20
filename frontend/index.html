@@ -91,7 +91,10 @@
             <small>Administrator</small>
           </div>
         </div>
-        <button id="logout">Sign out</button>
+        <div class="account-actions">
+          <button id="open-password" type="button">Change password</button>
+          <button id="logout">Sign out</button>
+        </div>
       </div>
     </aside>
 
@@ -123,7 +126,7 @@
         <div class="overview-split">
           <article class="panel activity-panel" aria-labelledby="activity-heading">
             <header class="panel-head">
-              <div><h2 id="activity-heading">Event activity</h2><p class="panel-sub">Up to 200 recently recorded operational events</p></div>
+              <div><h2 id="activity-heading">Event activity</h2><p class="panel-sub">Operational events over the selected time window</p></div>
               <div class="segments" role="group" aria-label="Activity period">
                 <button type="button" data-period="24" aria-pressed="true">24h</button>
                 <button type="button" data-period="168" aria-pressed="false">7d</button>
@@ -305,6 +308,7 @@
             </form>
           </article>
           <div id="analysis"><article class="panel analysis-empty"><h2>Analysis results</h2><p class="panel-sub">Choose the entry and goal from your saved inventory, then run a search or compare algorithms.</p></article></div>
+          <details class="analysis-details" id="search-history-box"><summary>Recent search runs</summary><div class="analysis-detail-body"><div id="search-history" class="scroll"></div></div></details>
         </div>
       </section>
 
@@ -321,9 +325,10 @@
             <p id="access-summary" class="panel-sub"></p>
             <form id="access-form" class="form-grid">
               <label class="check span-full"><input type="checkbox" name="lockdown_enabled"> <span>Enable lockdown</span></label>
-              <label>Primary IP <input name="whitelist_ip" maxlength="64" placeholder="e.g. 203.0.113.10"></label>
+              <label>Primary IP <span class="ip-row"><input name="whitelist_ip" maxlength="64" placeholder="e.g. 203.0.113.10"><button type="button" id="use-my-ip">Use my IP</button></span></label>
               <label>Backup IP <input name="backup_ip" maxlength="64" placeholder="Optional failover IP"></label>
               <label class="check span-full"><input type="checkbox" name="enforce_kernel"> <span>Enforce with the Linux firewall</span></label>
+              <p id="kernel-hint" class="panel-sub span-full" hidden></p>
               <div class="form-actions">
                 <button class="primary">Save access policy</button>
               </div>
@@ -379,6 +384,11 @@
           <p class="panel-sub">Export recent operational incidents and saved remediation guidance.</p>
           <div class="actions report-actions"><button data-export="json">Download JSON</button><button data-export="html">Download HTML</button></div>
         </article>
+        <article class="panel span-full">
+          <h2>Saved remediation playbooks</h2>
+          <p class="panel-sub">Recent firewall rules generated during incident response.</p>
+          <div id="saved-playbooks" class="scroll"></div>
+        </article>
         </div>
       </section>
     </main>
@@ -403,6 +413,16 @@
       <details><summary>Response history</summary><div id="incident-history" class="scroll"></div></details>
       <p id="guidance" class="feedback" role="status"></p>
       <div class="actions"><button class="primary">Save response</button><button id="close-incident" type="button">Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="password-dialog" class="panel confirm-dialog" aria-labelledby="password-title">
+    <form id="password-form">
+      <h2 id="password-title">Change password</h2>
+      <label>Current password <input type="password" name="current_password" autocomplete="current-password" required></label>
+      <label>New password <input type="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+      <label>Confirm new password <input type="password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+      <p id="password-message" class="feedback" role="status"></p>
+      <div class="actions"><button type="submit" class="primary">Update password</button><button type="button" id="close-password">Cancel</button></div>
     </form>
   </dialog>
   <dialog id="confirm-dialog" class="panel confirm-dialog" aria-labelledby="confirm-title">

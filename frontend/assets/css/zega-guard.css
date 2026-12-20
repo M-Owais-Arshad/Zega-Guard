@@ -117,6 +117,12 @@ summary { cursor: pointer; color: #c5c7cd; padding: .55rem 0; font-size: .86rem;
 .account-info { display: grid; overflow-wrap: anywhere; font-size: .84rem; }
 .account-info small { margin-top: .18rem; font-size: .75rem; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
+.account-actions { display: grid; gap: .45rem; }
+.account-actions button { justify-self: stretch; text-align: left; }
+.ip-row { display: flex; gap: .45rem; align-items: center; }
+.ip-row input { flex: 1; min-width: 0; }
+.ip-row button { flex: none; white-space: nowrap; }
+#saved-playbooks pre { margin: 0; max-height: 4.5rem; font-size: .75rem; padding: .4rem .55rem; }
 #logout { justify-self: stretch; text-align: left; }
 #content { min-width: 0; }
 #content > section { max-width: 108rem; margin-inline: auto; padding: 2.25rem var(--pad) 3rem; }

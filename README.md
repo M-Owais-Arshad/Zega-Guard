@@ -7,13 +7,18 @@
 - **Formal AI Problem Formulation & 4 Search Algorithms:** Editable CVSS-weighted network topology with **BFS**, **DFS**, **UCS**, and **A\*** (provably admissible heuristic) + **Optimal Single-Cut Containment Recommender**.
 - **Zero-Trust Single-IP Lockdown:** FastAPI allowlist middleware + isolated `ZEGA_GUARD_LOCK` Linux firewall chain with **60-second Dead-Man's Switch** auto-rollback.
 - **Silent Outbound Telegram Recovery:** Configured from the Web Dashboard with PBKDF2-hashed credentials; non-admin `chat_id`s are **silently ignored**.
-- **ZetaVPN Stealth Carbon UI:** Build-free Vanilla HTML/CSS/JS SPA (zero `npm`, zero external CDNs, `< 45 MB` idle RAM).
+- **Stealth Carbon UI:** Build-free Vanilla HTML/CSS/JS SPA (zero `npm`, zero external CDNs, `< 45 MB` idle RAM).
 
 ## Quick Start (Linux VPS — One Command)
 ```bash
 git clone https://github.com/M-Owais-Arshad/Zega-Guard.git && cd Zega-Guard && sudo bash install.sh
 ```
-The installer automatically verifies OS/Python/RAM/ports, installs missing dependencies (`python3-venv`, `iptables`, `rsyslog`), configures `systemd` resource limits (`MemoryMax=128M`, `CPUQuota=15%`), bootstraps the initial admin, verifies health, and prints your live `http://<VPS_IP>:2098/` URL and credentials.
+The installer verifies OS/Python/RAM/ports, installs missing dependencies (`python3-venv`, `iptables`, `rsyslog`), configures `systemd` resource limits (`MemoryMax=128M`, `CPUQuota=15%`), bootstraps the initial admin, verifies health, and binds to **`127.0.0.1:2098`** by default.
+- For **HTTPS production access**, copy [deploy/Caddyfile.example](deploy/Caddyfile.example) to Caddy/Nginx and set `ZEGA_GUARD_TRUSTED_PROXIES=127.0.0.1`.
+- For **direct HTTP public IP access** (demo/staging), pass `ZEGA_HOST=0.0.0.0`:
+  ```bash
+  sudo ZEGA_HOST=0.0.0.0 bash install.sh
+  ```
 
 ## Quick Start (Local)
 ```bash

@@ -207,3 +207,20 @@ class ConsoleTest(unittest.TestCase):
         with patch("sys.stdin", fake_stdin), patch("sys.stdout", fake_stdout):
             self.assertEqual(serve(), 1)
         self.assertEqual(fake_stdout.getvalue(), "error\n")
+
+    def test_access_metadata_and_remediation_rules_endpoint(self):
+        from backend.database import ROOT
+        from backend.main import create_app
+        from fastapi.testclient import TestClient
+
+        with tempfile.TemporaryDirectory() as folder:
+            app = create_app(Path(folder) / "meta.db", bootstrap=("admin", "Strong-Pass-1234"), start_telegram=False)
+            with TestClient(app, client=("198.51.100.5", 40000)) as client:
+                tok = client.post("/api/auth/login", json={"username": "admin", "password": "Strong-Pass-1234"}).json()["token"]
+                headers = {"Authorization": f"Bearer {tok}"}
+                cfg = client.get("/api/access/config", headers=headers).json()
+                self.assertEqual(cfg["client_ip"], "198.51.100.5")
+                self.assertIn("kernel_enforce_available", cfg)
+                rules = client.get("/api/remediation/rules", headers=headers)
+                self.assertEqual(rules.status_code, 200)
+                self.assertEqual(rules.json(), [])

@@ -127,3 +127,16 @@ class Auth:
         with self.db.connect(write=True) as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash(token),))
             audit(conn, user, ip, "auth.logout", {})
+
+    def change_password(self, username, current_password, new_password, ip, current_token):
+        if not 12 <= len(new_password) <= 256:
+            raise ValueError("New password must be between 12 and 256 characters")
+        with self.db.connect() as conn:
+            user = conn.execute("SELECT id,password_hash FROM users WHERE username=?", (username,)).fetchone()
+        if not user or not verify_password(current_password, user["password_hash"]):
+            raise PermissionError("Current password is incorrect")
+        with self.db.connect(write=True) as conn:
+            conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(new_password), user["id"]))
+            conn.execute("DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
+                         (user["id"], token_hash(current_token)))
+            audit(conn, username, ip, "auth.password_change", {})

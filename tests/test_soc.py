@@ -204,3 +204,22 @@ class SocApiTest(AppCase):
 
         leap = _timestamp("Feb 29 12:00:00")
         self.assertEqual((leap.month, leap.day), (2, 29))
+
+    def test_ai_history_activity_and_containment_labels(self):
+        headers = self.sign_in()
+        cmp_res = self.client.post("/api/ai/compare", headers=headers,
+                                   json={"start_host": "Edge Gateway", "goal_host": "Primary Database"})
+        self.assertEqual(cmp_res.status_code, 200)
+        hist = self.client.get("/api/ai/history", headers=headers)
+        self.assertEqual(hist.status_code, 200)
+        self.assertGreaterEqual(len(hist.json()), 4)
+
+        cont = self.client.post("/api/ai/containment", headers=headers,
+                                json={"start_host": "Edge Gateway", "goal_host": "Primary Database"})
+        self.assertEqual(cont.status_code, 200)
+        link_opts = [o for o in cont.json()["options"] if o["type"] == "link"]
+        self.assertTrue(link_opts and all("->" in o["label"] for o in link_opts))
+
+        act = self.client.get("/api/overview/activity?hours=168", headers=headers)
+        self.assertEqual(act.status_code, 200)
+        self.assertIsInstance(act.json(), list)

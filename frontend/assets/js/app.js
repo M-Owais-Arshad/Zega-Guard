@@ -259,7 +259,7 @@ function renderActivity() {
 
 async function loadActivity(signal, reqId) {
   try {
-    const rows = await api("/incidents?scope=operations&limit=200", { signal });
+    const rows = await api(`/overview/activity?hours=${state.activityPeriod}`, { signal });
     if (reqId !== undefined && reqId !== state.overviewRequest) return;
     state.activityRows = rows;
     renderActivity();
@@ -314,6 +314,8 @@ async function overview(signal) {
     ["cell-wrap", "nowrap", "nowrap", "nowrap"]
   );
   const monitored = result.monitored_logs || [];
+  const sampleBtn = document.querySelector('[data-incident-scope="sample"]');
+  if (sampleBtn) sampleBtn.textContent = result.sample_count > 0 ? `Training samples (${result.sample_count})` : "Training samples";
   const active = monitored.filter(item => item.state === "Active").length;
   $("collection-summary").textContent = monitored.length
     ? `${active} of ${monitored.length} sources readable`
@@ -362,8 +364,8 @@ async function openIncident(id) {
   const form = $("incident-response");
   populate(form, { status: detail.status, advisory: "", note: "" });
   form.elements.advisory.disabled = detail.source_kind === "sample";
-  table($("incident-history"), ["Time", "Analyst", "Status", "Note"],
-    detail.history.map(item => [date(item.timestamp), item.actor, item.status, item.note || "—"]));
+  table($("incident-history"), ["Time", "Analyst", "Status", "Advisory", "Note"],
+    detail.history.map(item => [date(item.timestamp), item.actor, item.status, item.advisory || "—", item.note || "—"]));
   feedback("", false, $("guidance"));
   if (!$("incident-dialog").open) $("incident-dialog").showModal();
 }
@@ -555,21 +557,44 @@ async function topology(signal) {
   );
   table(
     $("links"),
-    ["Source", "Target", "Port", "State", "Actions"],
+    ["Source", "Target", "Port", "Friction", "State", "Actions"],
     links.map(row => [
-      row.source_host, row.target_host, `${row.port}/${row.protocol}`, statusBadge(row.is_blocked ? "Blocked" : "Active"),
+      row.source_host, row.target_host, `${row.port}/${row.protocol}`, row.friction,
+      statusBadge(row.is_blocked ? "Blocked" : "Active"),
       actions(button("Edit", () => {
         populate($("link-form"), { ...row, record_id: row.id });
         $("link-save").textContent = "Save link";
         link.source_host.focus();
       }), delLink(row))
     ]),
-    ["nowrap", "nowrap", "mono", "nowrap", "nowrap"]
+    ["nowrap", "nowrap", "mono", "mono", "nowrap", "nowrap"]
   );
 }
 
+async function loadSearchHistory(signal) {
+  const container = $("search-history");
+  if (!container) return;
+  try {
+    const rows = await api("/ai/history", { signal });
+    table(
+      container,
+      ["Time", "Entry", "Goal", "Algorithm", "Hops", "Effort", "Checked"],
+      rows.map(row => [
+        date(row.timestamp), row.start_host, row.goal_host,
+        element("span", searchMethods[row.algorithm]?.[0] || row.algorithm, "badge info"),
+        row.hops < 0 ? "—" : row.hops,
+        row.total_cost < 0 ? "—" : row.total_cost,
+        row.nodes_expanded,
+      ]),
+      ["mono", "nowrap", "nowrap", "nowrap", "mono", "mono", "mono"]
+    );
+  } catch (error) {
+    if (error?.name !== "AbortError") container.replaceChildren(element("p", error.message));
+  }
+}
+
 async function ai(signal) {
-  const { hosts } = await api("/topology/hosts", { signal });
+  const [{ hosts }] = await Promise.all([api("/topology/hosts", { signal }), loadSearchHistory(signal)]);
   const names = hosts.filter(row => !row.is_isolated).map(row => row.name);
   const form = $("search-form").elements;
   const hadGoal = Boolean(form.goal_host.value);
@@ -703,10 +728,10 @@ function renderAnalysis(result) {
       data,
       ["Type", "Target", "Remaining effort", "Effect"],
       result.options.map(item => [
-        item.type, item.target, item.remaining_cost,
+        item.type, item.label || item.target, item.remaining_cost,
         element("span", item.disconnected ? "Disconnected" : `+${item.cost_increase} effort`, item.disconnected ? "badge normal" : "badge warning")
       ]),
-      ["nowrap", "nowrap", "mono", "nowrap"]
+      ["nowrap", "cell-wrap", "mono", "nowrap"]
     );
   }
   $("analysis").replaceChildren(panel);
@@ -736,6 +761,23 @@ function countdown() {
 
 function showAccess(config) {
   populate($("access-form"), config);
+  state.clientIp = config.client_ip || "";
+  const useIpBtn = $("use-my-ip");
+  if (useIpBtn) {
+    const isLoopback = !state.clientIp || state.clientIp === "127.0.0.1" || state.clientIp === "::1";
+    useIpBtn.disabled = isLoopback;
+    useIpBtn.title = isLoopback ? "Connect via public/VPN IP to autofill" : `Use ${state.clientIp}`;
+  }
+  const kernelCheck = $("access-form").elements.enforce_kernel;
+  const kernelHint = $("kernel-hint");
+  if (kernelCheck && kernelHint) {
+    const unavailable = config.kernel_enforce_available === false && !config.enforce_kernel;
+    kernelCheck.disabled = unavailable;
+    kernelHint.hidden = !unavailable;
+    kernelHint.textContent = unavailable
+      ? "Kernel firewall enforcement is disabled on this host (set ZEGA_GUARD_ENFORCE=1 on Linux to enable)."
+      : "";
+  }
   const backupNote = config.backup_ip ? ` · Backup: ${config.backup_ip}` : "";
   $("access-summary").textContent = config.lockdown_enabled
     ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}${backupNote}`
@@ -770,9 +812,35 @@ async function access(signal) {
   showBot(bot);
 }
 
+async function loadPlaybooks(signal) {
+  const container = $("saved-playbooks");
+  if (!container) return;
+  try {
+    const rows = await api("/remediation/rules", { signal });
+    table(
+      container,
+      ["Time", "Target IP", "Backend", "Command", ""],
+      rows.map(row => [
+        date(row.created_at), row.target_ip, element("span", row.backend, "badge info"),
+        element("pre", row.command_text),
+        button("Copy", async () => {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(row.command_text);
+          feedback("Command copied.");
+        }),
+      ]),
+      ["mono", "mono", "nowrap", "cell-wrap", "nowrap"]
+    );
+  } catch (error) {
+    if (error?.name !== "AbortError") container.replaceChildren(element("p", error.message));
+  }
+}
+
 async function audit(signal) {
   const reqId = ++state.auditRequest;
-  const rawRows = await api(`/audit?limit=${pageSize + 1}&offset=${state.auditOffset}`, { signal });
+  const [rawRows] = await Promise.all([
+    api(`/audit?limit=${pageSize + 1}&offset=${state.auditOffset}`, { signal }),
+    loadPlaybooks(signal),
+  ]);
   if (reqId !== state.auditRequest) return;
   const hasMore = rawRows.length > pageSize;
   state.auditRows = rawRows.slice(0, pageSize);
@@ -1000,8 +1068,7 @@ function selectActivityPeriod(hours) {
   for (const choice of document.querySelectorAll("[data-period]")) {
     choice.setAttribute("aria-pressed", String(Number(choice.dataset.period) === hours));
   }
-  if (state.activityRows) renderActivity();
-  else loadActivity();
+  loadActivity();
 }
 for (const period of document.querySelectorAll("[data-period]")) {
   period.addEventListener("click", () => selectActivityPeriod(Number(period.dataset.period)));
@@ -1142,7 +1209,31 @@ listen($("search-form"), "submit", async event => {
   const action = event.submitter?.value || "search";
   if (action !== "search") delete data.algorithm;
   renderAnalysis(await api(`/ai/${action}`, { method: "POST", data }));
+  if (action !== "containment") loadSearchHistory();
 });
+listen($("use-my-ip"), "click", () => {
+  if (state.clientIp && state.clientIp !== "127.0.0.1" && state.clientIp !== "::1") {
+    $("access-form").elements.whitelist_ip.value = state.clientIp;
+    feedback(`Filled primary IP: ${state.clientIp}.`);
+  }
+});
+$("open-password").addEventListener("click", () => {
+  $("password-form").reset();
+  feedback("", false, $("password-message"));
+  $("password-dialog").showModal();
+});
+$("close-password").addEventListener("click", () => $("password-dialog").close());
+listen($("password-form"), "submit", async () => {
+  const data = fields($("password-form"));
+  if (data.new_password !== data.confirm_password) throw new Error("New passwords do not match");
+  await api("/auth/password", {
+    method: "POST",
+    data: { current_password: data.current_password, new_password: data.new_password },
+  });
+  $("password-form").reset();
+  $("password-dialog").close();
+  feedback("Password updated. Other sessions were signed out.");
+}, $("password-message"));
 $("search-form").elements.start_host.addEventListener("change", () => {
   state.context = null;
   $("analysis-context").hidden = true;

@@ -54,6 +54,11 @@ class LoginInput(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class PasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
+
+
 class AccessInput(BaseModel):
     lockdown_enabled: bool
     whitelist_ip: str = Field(default="", max_length=64)
@@ -98,6 +103,10 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     @asynccontextmanager
     async def lifespan(application):
         db.initialize()
+        try:
+            db.prune()
+        except sqlite3.Error:
+            logging.getLogger(__name__).warning("Initial database pruning skipped")
         auth = Auth(db)
         if bootstrap:
             auth.bootstrap(*bootstrap)
@@ -195,9 +204,26 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     def me(user: Admin):
         return user
 
+    @app.post("/api/auth/password")
+    def change_password(payload: PasswordChangeInput, request: Request, user: Admin):
+        try:
+            app.state.auth.change_password(
+                user["username"], payload.current_password, payload.new_password,
+                request.state.client_ip, request.state.token,
+            )
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True}
+
     @app.get("/api/access/config")
-    def access_config(user: Admin):
-        return app.state.access.current()
+    def access_config(request: Request, user: Admin):
+        return {
+            **app.state.access.current(),
+            "client_ip": request.state.client_ip,
+            "kernel_enforce_available": bool(getattr(firewall, "enabled", False)),
+        }
 
     @app.put("/api/access/config")
     def update_access(payload: AccessInput, request: Request, user: Admin):

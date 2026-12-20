@@ -25,12 +25,12 @@ Understanding *why* every architectural decision exists prevents drift:
 
 1. **Origin & Archival of v1:**
    - The project started as a classroom-only Streamlit simulation (initially audited at 34/100, then fixed to 100/100).
-   - Because the user needs a **real-world commercial production application** (not a toy simulation) for their AI course capstone/viva, the entire v1 simulation project was cleanly archived to **`G:\ZegaGuard_Simulation_v1`** (keeping `.agents/` in this workspace).
+   - Because the user needs a **real-world commercial production application** (not a toy simulation) for their AI course capstone/viva, the earlier v1 simulation prototype was archived outside this repository.
 2. **Professor's Course Rubric (From User's Screenshots):**
    - Must be a **complete commercial working application** (not a toy script).
    - Must explicitly implement **Formal Problem Formulation & State Space** and **4 AI Search Algorithms: BFS, DFS, Uniform Cost Search (UCS), and A\*** to identify routes/paths.
    - Must follow a **controlled agentic repository architecture** (`AGENTS.md`, `agents/`, `brain/`, `docs/`, `docs/adr/`, `rules/`, `workflows/`, `.agents/skills/`) to prevent AI hallucinations.
-3. **ZetaVPN Ecosystem Alignment (`G:\ZetaVPN`, v2.2.10):**
+3. **Stealth Carbon Design Alignment:**
    - The user spent 5–6 months building **ZetaVPN** (`FastAPI + SQLite + build-free vanilla HTML/CSS/JS SPA`).
    - Zega Guard Enterprise adopts **ZetaVPN's exact Stealth Carbon dark theme** and **zero-npm, zero-CDN, idle-friendly VPS philosophy** so it looks and feels like an official sister enterprise product and can even run on the **same Linux VPS** as ZetaVPN with **zero conflict** (Zega Guard uses port **`2098`**, isolated `/opt/zega-guard/.venv`, and `systemd` cgroup caps).
 4. **Zero-Trust Single-IP Lockdown & The Total-Lockout Paradox:**
@@ -99,7 +99,7 @@ Understanding *why* every architectural decision exists prevents drift:
 The workspace now contains the application, deployment artifacts, fixtures, and verification suite. Use the [progress ledger](brain/PROGRESS_LEDGER.md) for item-level completion and outstanding staging checks.
 
 ```text
-g:\AI Lab Project\AI LAB Project\
+<repo-root>/
 ├── backend/
 │   ├── __init__.py
 │   ├── database.py        # Phase 1: SQLite WAL + db_schema.sql + default host/link seed

@@ -1,6 +1,7 @@
 import csv
 import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -92,6 +93,20 @@ def overview(request: Request, user: Admin):
     return {"incidents": incidents, "hosts": hosts, "links": links, "recent": last,
             "access": request.app.state.access.current(), "open_counts": open_counts, "sample_count": sample_count,
             "monitored_logs": tailer.status() if tailer else []}
+
+
+@router.get("/overview/activity")
+def overview_activity(request: Request, user: Admin, hours: int = Query(24)):
+    if hours not in (24, 168):
+        raise HTTPException(400, "hours must be 24 or 168")
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="microseconds")
+    with request.app.state.db.connect() as conn:
+        return _rows(
+            conn,
+            "SELECT id,timestamp,severity FROM incidents WHERE source_kind<>'sample' AND timestamp>=? "
+            "ORDER BY id DESC LIMIT 2000",
+            (since,),
+        )
 
 
 @router.get("/incidents")
@@ -295,6 +310,16 @@ def search(payload: SearchInput, request: Request, user: Admin):
 @router.post("/ai/compare")
 def compare(payload: RouteInput, request: Request, user: Admin):
     return _search(payload, ALGORITHMS, request.app.state.db)
+
+
+@router.get("/ai/history")
+def search_history(request: Request, user: Admin):
+    with request.app.state.db.connect() as conn:
+        return _rows(
+            conn,
+            "SELECT id,timestamp,start_host,goal_host,algorithm,hops,total_cost,nodes_expanded,execution_time_ms "
+            "FROM search_runs ORDER BY id DESC LIMIT 20",
+        )
 
 
 @router.post("/ai/containment")
