@@ -230,8 +230,13 @@ class SocApiTest(AppCase):
         self.assertEqual(first.status_code, 200)
         body = first.json()
         self.assertTrue(body["created"])
+        self.assertEqual(body["removed_samples"], 5)
         self.assertTrue(body["host"]["name"])
         self.assertTrue(body["host"]["ip"])
+        hosts = self.client.get("/api/topology/hosts", headers=headers).json()["hosts"]
+        self.assertEqual(len(hosts), 1)
+        self.assertEqual(hosts[0]["ip"], body["host"]["ip"])
         second = self.client.post("/api/topology/discover-local", headers=headers)
         self.assertEqual(second.status_code, 200)
         self.assertFalse(second.json()["created"])
+        self.assertEqual(second.json()["removed_samples"], 0)

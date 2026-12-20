@@ -1012,7 +1012,9 @@ async function enter(user) {
   $("workspace").hidden = false;
   startTimers();
   const requested = location.hash.replace(/^#/, "");
-  await show(validViews.has(requested) ? requested : "overview", false);
+  const initialView = validViews.has(requested) ? requested : "overview";
+  refreshAccess().catch(() => {});
+  await show(initialView, false);
 }
 
 window.addEventListener("hashchange", () => {
@@ -1216,7 +1218,8 @@ listen($("discover-local"), "click", async () => {
   await topology();
   if (result.host?.name) assetMap.select(result.host.name, true);
   const portText = result.ports?.length ? ` · Open ports: ${result.ports.join(", ")}` : "";
-  feedback(`${result.created ? "Added" : "Updated"} ${result.host.name} (${result.host.ip})${portText}.`, false, $("topology-message"));
+  const removedText = result.removed_samples ? ` · Cleared ${result.removed_samples} sample hosts` : "";
+  feedback(`${result.created ? "Added" : "Updated"} ${result.host.name} (${result.host.ip})${portText}${removedText}.`, false, $("topology-message"));
 }, $("topology-message"));
 listen($("reset-topology"), "click", async () => {
   if (!await confirmAction("Restore sample topology", "Replace the current topology with the sample topology?", "Restore sample")) return;

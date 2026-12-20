@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from .ai_search import SearchProblem, containment, render_svg
 from .auth import Admin
-from .database import ROOT, audit, seed_topology, utcnow
+from .database import DEFAULT_HOSTS, ROOT, audit, seed_topology, utcnow
 from .log_parser import Detector
 from .zero_trust import normalize_ip
 
@@ -321,7 +321,14 @@ def _detect_local_server():
 @router.post("/topology/discover-local")
 def discover_local(request: Request, user: Admin):
     name, ip, ports = _detect_local_server()
+    sample_pairs = {(row[0], row[1]) for row in DEFAULT_HOSTS}
     with request.app.state.db.connect(write=True) as conn:
+        removed_samples = 0
+        for row in conn.execute("SELECT id,name,ip FROM hosts").fetchall():
+            if (row["name"], row["ip"]) in sample_pairs and (row["name"] != name or row["ip"] != ip):
+                conn.execute("DELETE FROM links WHERE source_host=? OR target_host=?", (row["name"], row["name"]))
+                conn.execute("DELETE FROM hosts WHERE id=?", (row["id"],))
+                removed_samples += 1
         existing = conn.execute("SELECT * FROM hosts WHERE name=? OR ip=? LIMIT 1", (name, ip)).fetchone()
         if existing:
             conn.execute("UPDATE hosts SET name=?,ip=?,role=? WHERE id=?",
@@ -338,8 +345,9 @@ def discover_local(request: Request, user: Admin):
             )
             host = dict(conn.execute("SELECT * FROM hosts WHERE id=?", (cur.lastrowid,)).fetchone())
             created = True
-        _audit(conn, request, user, "topology.discover_local", {"host": name, "ip": ip, "ports": ports, "created": created})
-    return {"host": host, "created": created, "ports": ports}
+        _audit(conn, request, user, "topology.discover_local",
+               {"host": name, "ip": ip, "ports": ports, "created": created, "removed_samples": removed_samples})
+    return {"host": host, "created": created, "ports": ports, "removed_samples": removed_samples}
 
 
 def _search(payload, algorithms, db):
