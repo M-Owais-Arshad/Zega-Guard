@@ -98,6 +98,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     firewall = firewall if firewall is not None else Firewall(socket_path=os.getenv("ZEGA_GUARD_FIREWALL_SOCKET"))
     proxies = _parse_trusted_proxies(os.getenv("ZEGA_GUARD_TRUSTED_PROXIES", ""))
     denial_limit = RateLimit(attempts=1, seconds=60)
+    password_limit = RateLimit(attempts=5, seconds=900)
     detector = Detector()
 
     @asynccontextmanager
@@ -206,6 +207,8 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
 
     @app.post("/api/auth/password")
     def change_password(payload: PasswordChangeInput, request: Request, user: Admin):
+        if not password_limit.allow((user["username"], request.state.client_ip)):
+            raise HTTPException(429, "Too many password change attempts")
         try:
             app.state.auth.change_password(
                 user["username"], payload.current_password, payload.new_password,

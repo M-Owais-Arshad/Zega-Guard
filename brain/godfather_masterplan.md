@@ -29,7 +29,7 @@ It solves three real-world production problems:
 ---
 
 ## 3. ZetaVPN Stealth Carbon Theme Specification
-Directly aligned with `G:\ZetaVPN\frontend\assets\css\zeta.css`:
+Uses the **Stealth Carbon** dark design token system:
 - **Surfaces:** `--bg-0: #0c0d0f`, `--bg-1: #111214`, `--card-solid: #191a1c`, `--surface: rgba(255,255,255,0.034)`, `--border: rgba(255,255,255,0.085)`
 - **Brand & Semantics:** `--red: #8f1d28` (primary CTA), `--red-3: #d95862` (High Risk), `--green: #34c47c` (Normal / Online / Whitelisted), `--warn: #dba03a` (Suspicious / Caution), `--text: #e4e5e8`, `--muted: #93969f`
 - **GPU & Mobile Performance Rules:**

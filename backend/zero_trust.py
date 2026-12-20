@@ -3,6 +3,7 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from .database import audit, utcnow
@@ -62,6 +63,7 @@ class Access:
         self.changed = threading.Event()
         self.stopped = threading.Event()
         self._policy_lock = threading.Lock()
+        self._next_prune = time.monotonic() + 21600
 
     @staticmethod
     def _read(conn):
@@ -187,6 +189,9 @@ class Access:
                     if wait == 0:
                         self.rollback("system", "", expired_only=True)
                         continue
+                if time.monotonic() >= self._next_prune:
+                    self._next_prune = time.monotonic() + 21600
+                    self.db.prune()
             except Exception:
                 logging.getLogger(__name__).warning("Access policy reconciliation will retry")
                 wait = 5

@@ -934,7 +934,8 @@ function renderCommands() {
 }
 
 function openCommands() {
-  if ($("workspace").hidden || $("command-dialog").open || $("incident-dialog").open || $("topology-editor").open) return;
+  if ($("workspace").hidden || $("command-dialog").open || $("incident-dialog").open
+      || $("topology-editor").open || $("password-dialog").open || $("confirm-dialog").open) return;
   $("command-query").value = "";
   renderCommands();
   $("command-dialog").showModal();
@@ -974,6 +975,8 @@ function showLogin(message = "") {
   $("account").textContent = "";
   $("access-form").reset();
   $("telegram-form").reset();
+  $("password-form").reset();
+  feedback("", false, $("password-message"));
   $("telegram-form").elements.token.placeholder = "";
   $("telegram-form").elements.password.placeholder = "";
   $("toast-stack").replaceChildren();
@@ -985,6 +988,7 @@ function showLogin(message = "") {
   if ($("command-dialog").open) $("command-dialog").close();
   if ($("incident-dialog").open) $("incident-dialog").close();
   if ($("topology-editor").open) $("topology-editor").close();
+  if ($("password-dialog").open) $("password-dialog").close();
   if ($("confirm-dialog").open) $("confirm-dialog").close();
   feedback(message, Boolean(message), $("login-message"));
   if (message) $("login-form").elements.username.focus({ preventScroll: true });
@@ -1053,7 +1057,8 @@ $("command-form").addEventListener("keydown", event => {
 });
 document.addEventListener("keydown", event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !$("workspace").hidden
-      && !$("incident-dialog").open && !$("topology-editor").open) {
+      && !$("incident-dialog").open && !$("topology-editor").open
+      && !$("password-dialog").open && !$("confirm-dialog").open) {
     event.preventDefault();
     openCommands();
   }

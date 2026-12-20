@@ -138,3 +138,15 @@ Addressed all 5 categories from the deep product & repo audit (UX oddities, unus
 - **Syntax & Hygiene:** `py_compile` passed on **18 files**; `node --check` passed on `api.js`, `app.js`, `topology.js`; LF check passed; `bash -n install.sh deploy/install.sh` passed.
 - **Full Chrome-Enabled Test Suite:** `ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v` ran **42 tests in 71.621s — OK (0 failures, 0 errors, 0 skips)**.
 - **New Tests:** `test_password_change_invalidates_other_sessions`, `test_database_prune_enforces_caps`, `test_ai_history_activity_and_containment_labels`, `test_access_metadata_and_remediation_rules_endpoint`, and browser assertions for `#search-history-box`, `#saved-playbooks`, `#use-my-ip`, and `#open-password` dialog.
+
+## Final Full-Stack Audit Verification — 2026-12-20
+
+Re-audited HTML/JS IDs (0 duplicates, 0 missing), XSS sinks (0), CyberGuard hits (0), modal stack/logout cleanup, rate limits, retention scheduling, and local path hygiene.
+
+- **Fixes Applied:**
+  - `frontend/assets/js/app.js`: Closed/reset `#password-dialog` and `#password-form` in `showLogin()` and guarded `openCommands()` / `Ctrl+K` against `#password-dialog` and `#confirm-dialog`.
+  - `backend/main.py`: Added per-`(user, ip)` rate limit (`5 / 900s`, HTTP `429`) on `POST /api/auth/password`.
+  - `backend/zero_trust.py`: Scheduled periodic `self.db.prune()` every 6 hours inside `Access.watch()`.
+  - `brain/godfather_masterplan.md` & `brain/requirements.md`: Removed remaining local `G:\ZetaVPN\...` stylesheet paths.
+  - `tests/test_core.py`: Expanded `test_protected_routes_require_auth` to **14 routes** (adding `/api/auth/password`, `/api/overview/activity`, `/api/ai/history`, `/api/remediation/rules`) and verified `429` throttling on password change.
+- **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **42 tests in 73.185s — OK (0 failures, 0 errors, 0 skips)**.

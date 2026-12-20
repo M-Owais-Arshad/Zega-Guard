@@ -206,15 +206,19 @@ class CoreApiTest(AppCase):
     def test_protected_routes_require_auth(self):
         checks = (
             ("GET", "/api/auth/me"),
+            ("POST", "/api/auth/password"),
             ("GET", "/api/overview"),
+            ("GET", "/api/overview/activity"),
             ("GET", "/api/incidents"),
             ("GET", "/api/topology/hosts"),
             ("GET", "/api/topology/links"),
             ("GET", "/api/access/config"),
             ("GET", "/api/telegram/config"),
             ("GET", "/api/audit"),
+            ("GET", "/api/remediation/rules"),
             ("GET", "/api/reports/export"),
             ("POST", "/api/ai/auto-triage"),
+            ("GET", "/api/ai/history"),
         )
         for method, path in checks:
             with self.subTest(method=method, path=path):
@@ -233,6 +237,12 @@ class CoreApiTest(AppCase):
         self.assertEqual(ok.status_code, 200)
         self.assertEqual(self.client.get("/api/auth/me", headers=first).status_code, 200)
         self.assertEqual(self.client.get("/api/auth/me", headers=second).status_code, 401)
+        for _ in range(3):
+            self.assertEqual(self.client.post("/api/auth/password", headers=first,
+                                              json={"current_password": "wrong-password", "new_password": new_pw}).status_code, 403)
+        throttled = self.client.post("/api/auth/password", headers=first,
+                                     json={"current_password": "wrong-password", "new_password": new_pw})
+        self.assertEqual(throttled.status_code, 429)
 
     def test_database_prune_enforces_caps(self):
         db = self.app.state.db
