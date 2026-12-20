@@ -12,11 +12,11 @@
   --red-3: #d95862;
   --green: #34c47c;
   --warn: #dba03a;
-  --blue: #a9c7f1;
-  --action: #2c415b;
-  --action-hover: #375473;
-  --action-border: #56789e;
-  --heading-surface: #1b232e;
+  --blue: #7cb0ff;
+  --action: #214bc4;
+  --action-hover: #2d5de0;
+  --action-border: #4d7df0;
+  --heading-surface: #161d29;
   --control-gap: .6rem;
   --group-gap: .95rem;
   --ease-out: cubic-bezier(.2,.7,.25,1);
@@ -27,13 +27,13 @@
   font-size: 15px;
   color: var(--text);
   background: var(--bg-0);
-  accent-color: var(--red-3);
+  accent-color: #3a6ce8;
   scrollbar-color: #4a4d54 var(--bg-1);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-width: 0; }
-::selection { color: #fff; background: var(--red); }
+::selection { color: #fff; background: #214bc4; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(2rem, 4.1vw, 3rem); line-height: 1.05; letter-spacing: -.039em; font-weight: 660; }
 h2 { font-size: 1.04rem; font-weight: 650; line-height: 1.3; letter-spacing: -.015em; }
@@ -46,14 +46,14 @@ small, .section-sub, .panel-sub { color: var(--muted); }
 .cell-wrap { min-width: 9rem; overflow-wrap: anywhere; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, input, select, textarea { border: 1px solid #676d79; border-radius: 7px; min-height: 2.55rem; }
-button { background: #20252e; padding: .48rem .82rem; cursor: pointer; font-size: .86rem; font-weight: 570; }
-button:hover { background: #292b30; border-color: #828a99; }
+button { background: #20252e; padding: .48rem .82rem; cursor: pointer; font-size: .86rem; font-weight: 570; transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out); }
+button:hover { background: #292f3b; border-color: #828a99; }
 button:disabled { opacity: .48; cursor: default; }
-button.primary { background: var(--action); border-color: var(--action-border); color: #f4f8ff; }
-button.primary:hover { background: var(--action-hover); }
+button.primary { background: var(--action); border-color: var(--action-border); color: #f4f8ff; box-shadow: 0 1px 2px #0006, inset 0 1px 0 rgba(255,255,255,.12); }
+button.primary:hover { background: var(--action-hover); border-color: #6b95f8; }
 #access-form:has([name=lockdown_enabled]:checked) button.primary { background: var(--red); border-color: #ad3944; color: #fff; }
 #access-form:has([name=lockdown_enabled]:checked) button.primary:hover { background: #a62834; }
-input, select, textarea { background: #111214; width: 100%; min-width: 0; padding: .53rem .65rem; font-size: .87rem; caret-color: var(--red-3); }
+input, select, textarea { background: #111214; width: 100%; min-width: 0; padding: .53rem .65rem; font-size: .87rem; caret-color: var(--blue); }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 1rem; height: 1rem; min-height: 0; margin: 0; }
 input[type=file] { padding: .33rem; }
@@ -90,10 +90,10 @@ summary { cursor: pointer; color: #c5c7cd; padding: .55rem 0; font-size: .86rem;
 .login-diagram-logo { width: 24%; aspect-ratio: 1; border-radius: 18px; z-index: 2; box-shadow: 0 12px 32px rgba(33, 75, 196, .35); display: block; }
 .login-diagram b { display: grid; place-items: center; width: 22%; aspect-ratio: 1; border: 1px solid #d95862; background: #3d2025;
   color: #fff; font-size: clamp(1.5rem, 4vw, 3rem); font-weight: 680; border-radius: 12px; z-index: 2; }
-.diagram-orbit { position: absolute; border: 1px solid #76545a; border-radius: 50%; aspect-ratio: 1; }
-.orbit-outer { width: 82%; border-color: #494147; }.orbit-middle { width: 65%; }.orbit-inner { width: 47%; border-color: #b05a65; }
-.diagram-axis { position: absolute; background: #6a474e; }.axis-x { width: 100%; height: 1px; }.axis-y { height: 100%; width: 1px; }
-.diagram-point { position: absolute; z-index: 1; width: 8px; height: 8px; border-radius: 2px; background: var(--red-3); }
+.diagram-orbit { position: absolute; border: 1px solid #355494; border-radius: 50%; aspect-ratio: 1; }
+.orbit-outer { width: 82%; border-color: #243559; }.orbit-middle { width: 65%; }.orbit-inner { width: 47%; border-color: #4d7df0; }
+.diagram-axis { position: absolute; background: #2a3f6e; }.axis-x { width: 100%; height: 1px; }.axis-y { height: 100%; width: 1px; }
+.diagram-point { position: absolute; z-index: 1; width: 8px; height: 8px; border-radius: 2px; background: #3a6ce8; box-shadow: 0 0 10px rgba(58, 108, 232, .55); }
 .point-1 { top: 26%; left: 27%; }.point-2 { top: 50%; left: 81%; }.point-3 { top: 77%; left: 49%; }
 .btn-full { width: 100%; }
 
@@ -111,8 +111,8 @@ summary { cursor: pointer; color: #c5c7cd; padding: .55rem 0; font-size: .86rem;
 .sidebar nav button { display: flex; align-items: center; gap: .61rem; min-width: 0; text-align: left; color: #b6b9c1;
   background: transparent; border-color: transparent; font-size: .83rem; padding-inline: .62rem; }
 .sidebar nav svg { width: 17px; height: 17px; flex: none; }
-.sidebar nav button:hover { color: var(--text); background: #222327; }
-.sidebar nav button[aria-current] { background: #222e3d; border-color: #475f7a; color: #edf4ff; }
+.sidebar nav button:hover { color: var(--text); background: #1b2230; }
+.sidebar nav button[aria-current] { background: rgba(58, 108, 232, .16); border-color: #4d7df0; color: #f0f6ff; }
 .sidebar nav button[aria-current] svg { color: var(--blue); }
 .account { margin-top: auto; display: grid; gap: .55rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .account-meta { display: flex; align-items: center; gap: .6rem; padding: .2rem .35rem; min-width: 0; }
@@ -127,7 +127,7 @@ summary { cursor: pointer; color: #c5c7cd; padding: .55rem 0; font-size: .86rem;
 #saved-playbooks pre { margin: 0; max-height: 4.5rem; font-size: .75rem; padding: .4rem .55rem; }
 .port-presets { display: flex; flex-wrap: wrap; gap: .4rem; }
 .port-presets button { min-height: 1.95rem; font-size: .76rem; padding: .22rem .58rem; }
-.port-presets button[aria-pressed=true] { background: #23364c; border-color: #577597; color: #d2e6ff; }
+.port-presets button[aria-pressed=true] { background: rgba(58, 108, 232, .22); border-color: #4d7df0; color: #f0f6ff; }
 #logout { justify-self: stretch; text-align: left; }
 #content { min-width: 0; }
 #content > section { max-width: 108rem; margin-inline: auto; padding: 2.25rem var(--pad) 3rem; }
@@ -168,7 +168,7 @@ kbd { font-size: .75rem; color: #b2b5be; background: #26272b; border: 1px solid 
 .activity-panel .panel-head { align-items: center; }
 .segments { display: inline-flex; gap: var(--control-gap); }
 .segments button { min-height: 2rem; padding: .25rem .65rem; font-size: .78rem; }
-.segments button[aria-pressed=true] { background: #2b2c30; border-color: #464950; color: #fff; }
+.segments button[aria-pressed=true] { background: rgba(58, 108, 232, .22); border-color: #4d7df0; color: #f0f6ff; }
 .activity-chart { position: relative; display: grid; grid-template-columns: minmax(1.6rem, auto) minmax(0, 1fr); min-height: 11.9rem; }
 .chart-scale { display: flex; flex-direction: column; justify-content: space-between; color: #a9acb6; font-size: .75rem; padding: .2rem .35rem 1.55rem 0; }
 .chart-grid { min-width: 0; display: grid; grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr)); gap: 2px;
@@ -286,7 +286,7 @@ td button { min-height: 2rem; font-size: .77rem; padding: .3rem .52rem; }
 .analysis-empty { min-height: 12rem; display: grid; align-content: center; justify-items: start; padding: 1.5rem; }
 .analysis-empty h2 { font-size: 1.24rem; margin: 0; }
 .route-selector { display: flex; flex-wrap: wrap; gap: .4rem; margin: .7rem 0 .55rem; }
-.route-selector button[aria-pressed=true] { background: #23364c; color: #d2e6ff; border-color: #577597; }
+.route-selector button[aria-pressed=true] { background: rgba(58, 108, 232, .22); color: #f0f6ff; border-color: #4d7df0; }
 .route-result { padding: var(--group-gap); margin-bottom: var(--group-gap); border: 1px solid var(--line); border-radius: 8px; background: #121a24; }
 .route-result p { margin: 0; }
 .route-caption { color: #d2e6ff; font-weight: 650; font-size: .88rem; }

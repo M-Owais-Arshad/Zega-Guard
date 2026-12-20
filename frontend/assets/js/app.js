@@ -348,6 +348,7 @@ async function openIncident(id) {
   state.incident = detail;
   $("incident-title").textContent = detail.event_type;
   $("incident-raw").textContent = detail.raw_line || "No raw log line available.";
+  $("copy-raw").hidden = !detail.raw_line;
   $("incident-meta").replaceChildren(...Object.entries({
     Severity: detail.severity,
     "Source IP": detail.source_ip,
@@ -1173,6 +1174,9 @@ for (const toggle of document.querySelectorAll("[data-incident-scope]")) {
   });
 }
 listen($("filters"), "submit", applyFilters);
+for (const sel of [$("filters").elements.severity, $("filters").elements.status]) {
+  sel?.addEventListener("change", () => applyFilters().catch(error => feedback(error.message, true)));
+}
 listen($("upload"), "submit", async () => {
   const form = $("upload");
   const file = form.elements.file.files[0];
@@ -1192,14 +1196,14 @@ for (const sampleBtn of document.querySelectorAll("[data-sample]")) {
     feedback(`Sample ${name}: imported ${result.inserted}, duplicates ${result.duplicates}.`);
   });
 }
-listen($("ai-auto-triage"), "click", async () => {
+async function refreshRecommendations({ silent = false } = {}) {
   const scope = state.filters.scope;
   const result = await api(`/ai/auto-triage?scope=${encodeURIComponent(scope)}`, { method: "POST" });
   if (state.filters.scope !== scope) return;
   const container = $("triage-trace");
   if (!result.processed) {
     container.replaceChildren();
-    feedback("No 'New' incidents to auto-triage.");
+    if (!silent) feedback("No 'New' incidents to auto-triage.");
     return;
   }
   const traceBox = element("div", undefined, "scroll");
@@ -1213,17 +1217,29 @@ listen($("ai-auto-triage"), "click", async () => {
     ["cell-wrap", "nowrap", "nowrap", "cell-wrap", "nowrap"]
   );
   container.replaceChildren(element("h3", "Review recommendations"), traceBox);
-  feedback(`${result.processed} recommendations ready for review. Incident statuses are unchanged.`);
-});
+  if (!silent) feedback(`${result.processed} recommendations ready for review. Incident statuses are unchanged.`);
+}
+listen($("ai-auto-triage"), "click", () => refreshRecommendations());
 listen($("incident-response"), "submit", async () => {
   const data = fields($("incident-response"));
   data.advisory ||= null;
   const id = state.incident.id;
   const result = await api(`/incidents/${id}/respond`, { method: "POST", data });
-  await openIncident(id);
-  feedback(result.guidance || "Incident response saved.", false, $("guidance"));
+  const autoClose = data.status === "Resolved" && !data.advisory;
+  if (autoClose) {
+    $("incident-dialog").close();
+    feedback("Incident resolved.");
+  } else {
+    await openIncident(id);
+    feedback(result.guidance || "Incident response saved.", false, $("guidance"));
+  }
   if (state.view === "overview") await overview();
-  if (state.view === "triage") await triage();
+  if (state.view === "triage") {
+    await triage();
+    if ($("triage-trace").childElementCount > 0) {
+      await refreshRecommendations({ silent: true });
+    }
+  }
 }, $("guidance"));
 $("close-incident").addEventListener("click", () => $("incident-dialog").close());
 listen($("copy-raw"), "click", async () => {
