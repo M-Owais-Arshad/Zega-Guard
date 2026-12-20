@@ -1,4 +1,4 @@
-const CARD_WIDTH = 162;
+const CARD_WIDTH = 192;
 const CARD_HEIGHT = 68;
 const palette = { line: "#6f7785", selected: "#34c47c", blocked: "#dba03a", dim: "#4e5460" };
 const roleGlyphs = [

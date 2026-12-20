@@ -325,7 +325,7 @@ async function overview(signal) {
     ? `${active} of ${monitored.length} sources readable`
     : "Live log sources are unconfigured";
   $("overview-import").hidden = Boolean(monitored.length);
-  $("overview-inventory").textContent = `${result.hosts} assets · ${result.links} directed links`;
+  $("overview-inventory").textContent = `${result.hosts} ${result.hosts === 1 ? "asset" : "assets"} · ${result.links} ${result.links === 1 ? "directed link" : "directed links"}`;
   $("overview-access").textContent = result.access.pending_confirm_until ? "Awaiting confirmation"
     : lockdownOn ? (result.access.enforce_kernel ? "Application and firewall" : "Application allowlist") : "Lockdown disabled";
   $("collection-details").hidden = !monitored.length;
@@ -444,7 +444,10 @@ function inspectAsset(host, connections) {
     resetAnalysis();
     await show("ai");
   });
-  route.disabled = Boolean(host.is_isolated);
+  route.disabled = Boolean(host.is_isolated) || assetMap.points.size < 2;
+  if (route.disabled) {
+    route.title = host.is_isolated ? "Isolated hosts are excluded from Route Lab" : "Add another host to trace routes";
+  }
   const edit = button("Edit asset", () => editTopologyHost(host));
   const peers = element("div", undefined, "asset-peer-list");
   if (!connections.length) peers.append(element("p", "No connections in the saved topology.", "panel-sub"));
@@ -521,7 +524,7 @@ async function topology(signal) {
   assetMap.load(hosts, links);
   const exampleInventory = hosts.length && hosts.every(host =>
     /^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2001:db8(?::|$))/i.test(host.ip));
-  $("topology-count").textContent = `${hosts.length} assets · ${links.length} directed links${exampleInventory ? " · Example IP ranges" : ""}`;
+  $("topology-count").textContent = `${hosts.length} ${hosts.length === 1 ? "asset" : "assets"} · ${links.length} ${links.length === 1 ? "directed link" : "directed links"}${exampleInventory ? " · Example IP ranges" : ""}`;
   const link = $("link-form").elements;
   const names = hosts.map(row => row.name);
   options(link.source_host, names);
