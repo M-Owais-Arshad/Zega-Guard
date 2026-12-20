@@ -862,14 +862,67 @@ async function audit(signal) {
   });
 }
 
+function formatAuditDetails(action, raw) {
+  if (!raw || raw === "{}") return "—";
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return String(raw);
+  }
+  if (!data || typeof data !== "object") return String(raw);
+  if (action === "auth.login") return "Signed in";
+  if (action === "auth.logout") return "Signed out";
+  if (action === "auth.password_change") return "Password updated · Other sessions revoked";
+  if (action === "incident.respond") {
+    const parts = [`Incident #${data.id} → ${data.status}`];
+    if (data.advisory) parts.push(`Advisory: ${data.advisory}`);
+    if (data.note) parts.push(data.note);
+    return parts.join(" · ");
+  }
+  if (action === "logs.ingest" || action === "logs.sample_ingest") {
+    const file = data.file || data.filename || "log";
+    return `${file}: ${data.inserted ?? 0} imported, ${data.duplicates ?? 0} duplicates`;
+  }
+  if (action === "topology.discover_local") {
+    const parts = [`Detected ${data.host} (${data.ip})`];
+    if (data.ports?.length) parts.push(`Ports: ${data.ports.join(", ")}`);
+    if (data.removed_samples) parts.push(`Cleared ${data.removed_samples} sample hosts`);
+    return parts.join(" · ");
+  }
+  if (action === "topology.reset") return "Restored sample topology";
+  if (action === "access.update" || action === "access.recover") {
+    if (!data.lockdown_enabled) return "Lockdown disabled";
+    const parts = ["Lockdown enabled", data.whitelist_ip];
+    if (data.backup_ip) parts.push(`Backup: ${data.backup_ip}`);
+    if (data.protected_ports) parts.push(`Ports: ${data.protected_ports}`);
+    return parts.filter(Boolean).join(" · ");
+  }
+  if (action === "access.confirm") return "Access policy confirmed";
+  if (action === "access.rollback") {
+    return data.automatic ? "Automatic rollback after confirmation timeout" : "Manual policy rollback";
+  }
+  if (action === "access.firewall_rollback") return "Firewall apply failed · Policy restored";
+  if (action === "telegram.update") return "Telegram recovery settings updated";
+  const entries = Object.entries(data).filter(([, value]) => value !== null && value !== "");
+  return entries.length ? entries.map(([key, value]) => `${key.replace(/_/g, " ")}: ${Array.isArray(value) ? value.join(", ") : value}`).join(" · ") : "—";
+}
+
 function renderAudit() {
   const query = $("audit-filter").value.trim().toLowerCase();
-  const rows = (state.auditRows || []).filter(row =>
-    [row.actor, row.source_ip, row.event_action, row.details].some(value => String(value ?? "").toLowerCase().includes(query)));
+  const rows = (state.auditRows || []).filter(row => {
+    const summary = formatAuditDetails(row.event_action, row.details);
+    return [row.actor, row.source_ip, row.event_action, row.details, summary]
+      .some(value => String(value ?? "").toLowerCase().includes(query));
+  });
   table(
     $("audit-events"),
     ["Time", "Actor", "Source", "Action", "Details"],
-    rows.map(row => [date(row.timestamp), row.actor, row.source_ip, row.event_action, row.details]),
+    rows.map(row => {
+      const detailCell = element("span", formatAuditDetails(row.event_action, row.details));
+      if (row.details && row.details !== "{}") detailCell.title = row.details;
+      return [date(row.timestamp), row.actor, row.source_ip, row.event_action, detailCell];
+    }),
     ["mono", "nowrap", "mono", "mono", "cell-wrap"]
   );
 }
