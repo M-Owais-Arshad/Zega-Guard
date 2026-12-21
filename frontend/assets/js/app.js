@@ -345,6 +345,14 @@ function eventCell(row) {
   return item;
 }
 
+function sourceCell(row) {
+  const item = element("div", undefined, "source-cell");
+  const file = element("small", row.source_log || "—", "mono");
+  if (row.source_log) file.title = row.source_log;
+  item.append(element("span", sourceNames[row.source_kind] || row.source_kind), file);
+  return item;
+}
+
 async function openIncident(id) {
   const reqId = ++state.incidentRequest;
   const detail = await api(`/incidents/${id}`);
@@ -399,14 +407,15 @@ async function triage({ background = false, signal } = {}) {
   const snapshot = JSON.stringify([String(query), rows, hasMore]);
   if (background && snapshot === state.triageSnapshot) return;
   state.triageSnapshot = snapshot;
+  const fileNote = state.filters.source_log ? ` · File: ${state.filters.source_log}` : "";
   $("queue-summary").textContent = rows.length
-    ? `Showing ${state.incidentOffset + 1}–${state.incidentOffset + rows.length} · Most recently added first`
-    : samples ? "Load a fixture or clear the filters to see training records." : "No operational records match these filters.";
+    ? `Showing ${state.incidentOffset + 1}–${state.incidentOffset + rows.length} · Most recently added first${fileNote}`
+    : (samples ? "Load a fixture or clear the filters to see training records." : "No operational records match these filters.") + fileNote;
   table(
     $("incidents"),
-    ["Event", "Source IP", "Collected by", "Severity", "Status", ""],
+    ["Event", "Source IP", "Source & file", "Severity", "Status", ""],
     rows.map(row => [
-      eventCell(row), row.source_ip, sourceNames[row.source_kind] || row.source_kind,
+      eventCell(row), row.source_ip, sourceCell(row),
       severity(row.severity), statusBadge(row.status), button("Review", () => openIncident(row.id))
     ]),
     ["cell-wrap", "mono", "cell-wrap", "nowrap", "nowrap", "nowrap"]
@@ -415,14 +424,31 @@ async function triage({ background = false, signal } = {}) {
     state.incidentOffset = offset;
     return triage();
   });
-  if (!samples && !background) loadLogSources(signal);
+  if (!background) loadLogSources(signal);
 }
 
 async function loadLogSources(signal) {
   const container = $("custom-log-sources");
-  if (!container) return;
+  const select = $("filter-source-log");
+  const scope = state.filters.scope;
   try {
-    const data = await api("/logs/sources", { signal });
+    const data = await api(`/logs/sources?scope=${encodeURIComponent(scope)}`, { signal });
+    if (select) {
+      const selected = state.filters.source_log || "";
+      const options = [new Option("All log files", "")];
+      const seen = new Set([""]);
+      for (const item of data.log_files || []) {
+        seen.add(item.source_log);
+        const stateNote = item.state && (item.state !== "Active" || item.count === 0) ? ` · ${item.state}` : "";
+        options.push(new Option(`${item.source_log} (${item.count}${stateNote})`, item.source_log));
+      }
+      if (selected && !seen.has(selected)) {
+        options.push(new Option(`${selected} (selected)`, selected));
+      }
+      select.replaceChildren(...options);
+      select.value = selected;
+    }
+    if (!container || scope === "sample") return;
     const statusByPath = new Map((data.sources || []).map(item => [item.path, item.state]));
     const custom = data.custom_paths || [];
     if (!custom.length) {
@@ -434,20 +460,27 @@ async function loadLogSources(signal) {
     table(
       container,
       ["Path", "Status", ""],
-      custom.map(path => [
-        path,
-        statusBadge(statusByPath.get(path) || "Active"),
-        button("Remove", async () => {
-          if (!await confirmAction("Remove monitored path", `Stop live monitoring "${path}"? Existing incidents will be preserved.`, "Remove path")) return;
-          await api(`/logs/sources?path=${encodeURIComponent(path)}`, { method: "DELETE" });
-          await loadLogSources();
-          feedback(`Stopped monitoring ${path}.`);
-        }),
-      ]),
+      custom.map(path => {
+        const actions = element("div", undefined, "actions");
+        actions.append(
+          button("View logs", async () => {
+            populate($("filters"), { scope: "operations", source_log: path });
+            await applyFilters();
+            $("queue-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }),
+          button("Remove", async () => {
+            if (!await confirmAction("Remove monitored path", `Stop live monitoring "${path}"? Existing incidents will be preserved.`, "Remove path")) return;
+            await api(`/logs/sources?path=${encodeURIComponent(path)}`, { method: "DELETE" });
+            await loadLogSources();
+            feedback(`Stopped monitoring ${path}.`);
+          })
+        );
+        return [path, statusBadge(statusByPath.get(path) || "Active"), actions];
+      }),
       ["mono cell-wrap", "nowrap", "nowrap"]
     );
   } catch (error) {
-    if (error?.name !== "AbortError") {
+    if (error?.name !== "AbortError" && container && scope !== "sample") {
       container.hidden = false;
       container.replaceChildren(element("p", error.message));
     }
@@ -1219,12 +1252,12 @@ $("filters").addEventListener("reset", () => {
 });
 for (const toggle of document.querySelectorAll("[data-incident-scope]")) {
   listen(toggle, "click", () => {
-    populate($("filters"), { scope: toggle.dataset.incidentScope, q: "", severity: "", status: "" });
+    populate($("filters"), { scope: toggle.dataset.incidentScope, q: "", source_log: "", severity: "", status: "" });
     return applyFilters();
   });
 }
 listen($("filters"), "submit", applyFilters);
-for (const sel of [$("filters").elements.severity, $("filters").elements.status]) {
+for (const sel of [$("filters").elements.source_log, $("filters").elements.severity, $("filters").elements.status]) {
   sel?.addEventListener("change", () => applyFilters().catch(error => feedback(error.message, true)));
 }
 listen($("upload"), "submit", async () => {
@@ -1233,7 +1266,7 @@ listen($("upload"), "submit", async () => {
   if (!file || file.size > 1_500_000) throw new Error("Choose a log file smaller than 1.5 MB");
   const result = await api("/logs/ingest", { method: "POST", data: { filename: file.name, content: await file.text() } });
   form.reset();
-  populate($("filters"), { scope: "operations", q: "", severity: "", status: "" });
+  populate($("filters"), { scope: "operations", q: "", source_log: "", severity: "", status: "" });
   await applyFilters();
   feedback(`Imported ${result.inserted}. Skipped ${result.skipped}. Duplicates ${result.duplicates}.`);
 });
@@ -1257,7 +1290,7 @@ for (const sampleBtn of document.querySelectorAll("[data-sample]")) {
   listen(sampleBtn, "click", async () => {
     const name = sampleBtn.dataset.sample;
     const result = await api(`/logs/sample/${encodeURIComponent(name)}`, { method: "POST" });
-    populate($("filters"), { scope: "sample", q: "", severity: "", status: "" });
+    populate($("filters"), { scope: "sample", q: "", source_log: "", severity: "", status: "" });
     await applyFilters();
     feedback(`Sample ${name}: imported ${result.inserted}, duplicates ${result.duplicates}.`);
   });

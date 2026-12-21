@@ -119,13 +119,17 @@ def overview_activity(request: Request, user: Admin, hours: int = Query(24)):
 def incidents(request: Request, user: Admin, severity: Literal["Normal", "Suspicious", "High Risk"] | None = None,
               status: Literal["New", "Investigating", "Resolved"] | None = None,
               limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
-              scope: Scope = "all", q: str = Query("", max_length=120)):
+              scope: Scope = "all", q: str = Query("", max_length=120),
+              source_log: str = Query("", max_length=500)):
     term = q.strip().lower()
+    source_file = source_log.strip()
     with request.app.state.db.connect() as conn:
         return _rows(conn, "SELECT * FROM incidents WHERE (? IS NULL OR severity=?) AND (? IS NULL OR status=?) "
-                     "AND " + SCOPE_FILTER + " AND (?='' OR instr(lower(event_type),?) OR instr(source_ip,?) "
+                     "AND " + SCOPE_FILTER + " AND (?='' OR source_log=?) "
+                     "AND (?='' OR instr(lower(event_type),?) OR instr(source_ip,?) "
                      "OR instr(lower(target_host),?) OR instr(lower(source_log),?)) ORDER BY id DESC LIMIT ? OFFSET ?",
-                     (severity, severity, status, status, scope, scope, scope, term, term, term, term, term, limit, offset))
+                     (severity, severity, status, status, scope, scope, scope, source_file, source_file,
+                      term, term, term, term, term, limit, offset))
 
 
 def _matched_target(incident, hosts):
@@ -231,11 +235,48 @@ def _scan_server_log_path(raw_path: str):
 
 
 @router.get("/logs/sources")
-def list_log_sources(request: Request, user: Admin):
+def list_log_sources(request: Request, user: Admin, scope: Scope = "operations"):
     tailer = getattr(request.app.state, "tailer", None)
+    live_sources = tailer.status() if tailer else []
+    live_state = {item["path"]: item["state"] for item in live_sources}
+    kind_rank = {"live": 3, "upload": 2, "system": 1, "sample": 1, "legacy": 0}
+    by_file = {}
     with request.app.state.db.connect() as conn:
         custom = [row[0] for row in conn.execute("SELECT path FROM monitored_paths ORDER BY id")]
-    return {"sources": tailer.status() if tailer else [], "custom_paths": custom}
+        rows = _rows(
+            conn,
+            "SELECT source_log, source_kind, COUNT(*) AS total FROM incidents WHERE " + SCOPE_FILTER
+            + " GROUP BY source_log, source_kind ORDER BY total DESC, source_log ASC",
+            (scope, scope, scope),
+        )
+    for row in rows:
+        name = row["source_log"]
+        existing = by_file.get(name)
+        if existing:
+            existing["count"] += row["total"]
+            if kind_rank.get(row["source_kind"], 0) > kind_rank.get(existing["source_kind"], 0):
+                existing["source_kind"] = row["source_kind"]
+        else:
+            by_file[name] = {
+                "source_log": name,
+                "source_kind": row["source_kind"],
+                "count": row["total"],
+                "state": live_state.get(name),
+            }
+    if scope != "sample":
+        for item in live_sources:
+            path = item["path"]
+            if path not in by_file:
+                by_file[path] = {
+                    "source_log": path,
+                    "source_kind": "live",
+                    "count": 0,
+                    "state": item["state"],
+                }
+            elif by_file[path]["state"] is None:
+                by_file[path]["state"] = item["state"]
+    log_files = sorted(by_file.values(), key=lambda entry: (-entry["count"], entry["source_log"]))
+    return {"sources": live_sources, "custom_paths": custom, "log_files": log_files}
 
 
 @router.post("/logs/sources/scan")

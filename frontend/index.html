@@ -188,7 +188,8 @@
           <div id="triage-trace"></div>
           <form id="filters" class="form-grid form-compact">
             <input type="hidden" name="scope" value="operations">
-            <label class="span-2">Search evidence <input name="q" type="search" maxlength="120" placeholder="Event, IP, host, or log file"></label>
+            <label>Search evidence <input name="q" type="search" maxlength="120" placeholder="Event, IP, host, or log file"></label>
+            <label>Log file <select name="source_log" id="filter-source-log"><option value="">All log files</option></select></label>
             <label>Severity <select name="severity"><option value="">All</option><option>High Risk</option><option>Suspicious</option><option>Normal</option></select></label>
             <label>Status <select name="status"><option value="">All</option><option>New</option><option>Investigating</option><option>Resolved</option></select></label>
             <div class="form-actions inline-end">

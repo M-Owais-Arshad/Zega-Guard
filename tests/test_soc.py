@@ -290,3 +290,28 @@ class SocApiTest(AppCase):
             self.assertIn(str(log_file.resolve()), listed["custom_paths"])
             removed = self.client.delete(f"/api/logs/sources?path={str(log_file.resolve())}", headers=headers)
             self.assertEqual(removed.status_code, 200)
+
+    def test_filter_incidents_by_source_log_and_list_log_files(self):
+        headers = self.sign_in()
+        up_a = self.client.post("/api/logs/ingest", headers=headers, json={
+            "filename": "alpha.log",
+            "content": "Dec 21 10:00:01 host sshd[1]: Failed password for root from 203.0.113.10 port 22 ssh2\n",
+        })
+        up_b = self.client.post("/api/logs/ingest", headers=headers, json={
+            "filename": "beta.log",
+            "content": "Dec 21 10:00:02 host sshd[2]: Failed password for admin from 203.0.113.11 port 22 ssh2\n",
+        })
+        self.assertEqual(up_a.status_code, 200)
+        self.assertEqual(up_b.status_code, 200)
+
+        sources = self.client.get("/api/logs/sources?scope=operations", headers=headers).json()
+        by_name = {item["source_log"]: item for item in sources["log_files"]}
+        self.assertEqual(by_name["alpha.log"]["count"], 1)
+        self.assertEqual(by_name["beta.log"]["count"], 1)
+
+        filtered = self.client.get("/api/incidents?scope=operations&source_log=alpha.log", headers=headers).json()
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["source_log"], "alpha.log")
+
+        sample_sources = self.client.get("/api/logs/sources?scope=sample", headers=headers).json()
+        self.assertFalse(any(item["source_log"] == "alpha.log" for item in sample_sources["log_files"]))

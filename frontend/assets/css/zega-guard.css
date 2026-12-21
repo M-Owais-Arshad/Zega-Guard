@@ -203,7 +203,7 @@ kbd { font-size: .75rem; color: #b2b5be; background: #26272b; border: 1px solid 
 #log-monitors td:first-child { overflow-wrap: anywhere; min-width: 7rem; }
 
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .78rem; align-items: end; }
-.form-compact { grid-template-columns: repeat(2,minmax(0,1.1fr)) repeat(2,minmax(7rem,.8fr)); margin-bottom: var(--group-gap); }
+.form-compact { grid-template-columns: minmax(12rem, 1.5fr) minmax(11rem, 1.2fr) minmax(7rem, .75fr) minmax(7rem, .75fr); margin-bottom: var(--group-gap); }
 .span-2 { grid-column: span 2; }
 .span-full, .form-actions { grid-column: 1/-1; }
 .form-actions { display: flex; align-items: center; gap: var(--control-gap); flex-wrap: wrap; }
@@ -228,6 +228,8 @@ td button { min-height: 2rem; font-size: .77rem; padding: .3rem .52rem; }
 .badge.info { color: #bbccf6; border-color: #48516b; background: #252b3d; }
 .event-cell { display: grid; gap: .18rem; min-width: 8rem; }
 .event-cell small { font-size: .75rem; white-space: nowrap; }
+.source-cell { display: grid; gap: .18rem; min-width: 8rem; }
+.source-cell small { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
 .queue-mode, .training-panel { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
   gap: var(--control-gap) var(--group-gap); margin-bottom: 1rem; }
 .queue-mode .panel-sub { margin: 0; }
@@ -345,7 +347,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflo
 @media (max-width: 900px) {
   .overview-split { grid-template-columns: 1fr; }
   .audit-workspace { grid-template-columns: 1fr; }
-  .form-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .form-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lab-form .form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 730px) {
