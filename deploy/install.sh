@@ -160,6 +160,12 @@ deploy_files_and_venv() {
 }
 
 configure_env_and_systemd() {
+  local discovered_logs="/var/log/auth.log"
+  for candidate in /var/log/ufw.log /var/log/kern.log /var/log/fail2ban.log /var/log/nginx/access.log /var/log/apache2/access.log; do
+    if [[ -f "$candidate" ]]; then
+      discovered_logs="${discovered_logs}:${candidate}"
+    fi
+  done
   if [[ ! -e "$ENV_FILE" ]]; then
     install -o root -g zega-guard -m 0640 /dev/null "$ENV_FILE"
     cat > "$ENV_FILE" <<ENV
@@ -168,12 +174,12 @@ ZEGA_GUARD_PORT=${ZEGA_PORT}
 ZEGA_GUARD_ENFORCE=0
 ZEGA_GUARD_PORTS=${ZEGA_PORT}
 ZEGA_GUARD_FIREWALL_SOCKET=/run/zega-guard-firewall.sock
-ZEGA_GUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log
+ZEGA_GUARD_LOG_PATHS=${discovered_logs}
 ENV
   else
     grep -q '^ZEGA_GUARD_HOST=' "$ENV_FILE" || printf '\nZEGA_GUARD_HOST=%s\n' "$ZEGA_HOST" >> "$ENV_FILE"
     grep -q '^ZEGA_GUARD_PORT=' "$ENV_FILE" || printf 'ZEGA_GUARD_PORT=%s\n' "$ZEGA_PORT" >> "$ENV_FILE"
-    grep -q '^ZEGA_GUARD_LOG_PATHS=' "$ENV_FILE" || printf 'ZEGA_GUARD_LOG_PATHS=/var/log/auth.log:/var/log/nginx/access.log:/var/log/apache2/access.log\n' >> "$ENV_FILE"
+    grep -q '^ZEGA_GUARD_LOG_PATHS=' "$ENV_FILE" || printf 'ZEGA_GUARD_LOG_PATHS=%s\n' "$discovered_logs" >> "$ENV_FILE"
   fi
 
   install -m 0644 "$SOURCE_DIR/deploy/zega-guard.service" /etc/systemd/system/zega-guard.service

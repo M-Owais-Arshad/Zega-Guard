@@ -199,13 +199,25 @@
           <div id="incidents" class="scroll"></div>
           <div id="incident-pages" class="actions"></div>
         </article>
-          <article class="panel" id="operational-import">
-            <h2>Import operational logs</h2>
-            <form id="upload" class="form-grid">
-              <label class="span-full">Log, CSV, or JSON file <input name="file" type="file" accept=".log,.csv,.json" required></label>
-              <div class="form-actions"><button class="primary">Import logs</button></div>
-            </form>
-          </article>
+          <div class="columns" id="triage-sources">
+            <article class="panel" id="operational-import">
+              <h2>Import operational logs</h2>
+              <p class="panel-sub">Upload a historical .log, .csv, or .json file for one-time analysis.</p>
+              <form id="upload" class="form-grid">
+                <label class="span-full">Log, CSV, or JSON file <input name="file" type="file" accept=".log,.csv,.json" required></label>
+                <div class="form-actions"><button class="primary">Import logs</button></div>
+              </form>
+            </article>
+            <article class="panel" id="server-log-panel">
+              <h2>Monitor server log path</h2>
+              <p class="panel-sub">Paste an absolute file (.log) or folder path on this server to attach live monitoring (up to 25 files, max depth 2).</p>
+              <form id="log-source-form" class="form-grid">
+                <label class="span-full">Server file or folder path <input name="path" maxlength="500" placeholder="/var/log/nginx or /var/log/custom.log" required></label>
+                <div class="form-actions"><button class="primary">Scan &amp; monitor</button></div>
+              </form>
+              <div id="custom-log-sources" class="scroll"></div>
+            </article>
+          </div>
       </section>
 
       <section id="topology" hidden>

@@ -20,6 +20,9 @@ Errors return `{"detail":"message"}`. Request validation returns 422 with input 
 | GET `/api/incidents` | Optional `severity`, `status`, `scope`, `q`, `limit`, `offset` | Array of incidents, newest ID first |
 | GET `/api/incidents/{id}` | None | Incident, matched target host if unique and active, and recent response history |
 | POST `/api/logs/ingest` | `filename`, `content` as JSON text | Counts for `inserted`, `skipped`, and `duplicates` |
+| GET `/api/logs/sources` | None | Current monitored log `sources` (with live status/offset) and persisted `custom_paths` |
+| POST `/api/logs/sources/scan` | `path` (absolute `.log` file or folder) | Safely discovers readable `.log` files (max depth 2, cap 25) and attaches them to live tailing |
+| DELETE `/api/logs/sources` | `path` query parameter | Removes a custom monitored path from persistence and live tailing |
 | POST `/api/logs/sample/{name}` | Bundled fixture name | Sample import counts |
 | POST `/api/ai/auto-triage` | Optional `scope` query parameter | Read-only recommendations for up to 50 new incidents, with rationale and target mapping |
 | POST `/api/incidents/{id}/respond` | `status`, optional `advisory` and `note` | Incident ID, status, and optional advisory guidance |

@@ -126,10 +126,13 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         bot = TelegramBot(db, access, access.stopped, transport=telegram)
         application.state.bot = bot
         workers = [threading.Thread(target=access.watch, daemon=True, name="zega-guard-access")]
-        tailer = Tailer(db, log_paths, access.stopped, detector=detector) if log_paths else None
+        env_paths = tuple(str(p) for p in log_paths)
+        with db.connect() as conn:
+            saved_paths = tuple(row[0] for row in conn.execute("SELECT path FROM monitored_paths ORDER BY id"))
+        application.state.env_log_paths = set(env_paths)
+        tailer = Tailer(db, (*env_paths, *saved_paths), access.stopped, detector=detector)
         application.state.tailer = tailer
-        if tailer:
-            workers.append(threading.Thread(target=tailer.run, daemon=True, name="zega-guard-logs"))
+        workers.append(threading.Thread(target=tailer.run, daemon=True, name="zega-guard-logs"))
         if start_telegram:
             workers.append(threading.Thread(target=bot.run, daemon=True, name="zega-guard-telegram"))
         for worker in workers:

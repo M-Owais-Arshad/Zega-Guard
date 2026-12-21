@@ -1,11 +1,13 @@
 import csv
 import json
+import os
 import re
 import shutil
 import socket
 import sqlite3
 import subprocess
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -164,6 +166,121 @@ def ingest(payload: Upload, request: Request, user: Admin):
     with request.app.state.db.connect(write=True) as conn:
         _audit(conn, request, user, "logs.ingest", {"file": name, **result})
     return result
+
+
+class LogPathInput(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+
+
+_FORBIDDEN_PREFIXES = ("/proc", "/sys", "/dev")
+
+
+def _is_forbidden_path(target: Path):
+    text = str(target)
+    return any(text == prefix or text.startswith(prefix + "/") for prefix in _FORBIDDEN_PREFIXES)
+
+
+def _scan_server_log_path(raw_path: str):
+    cleaned = raw_path.strip()
+    if not cleaned or "\x00" in cleaned:
+        raise ValueError("Enter a valid server file or folder path")
+    candidate = Path(cleaned)
+    if not candidate.is_absolute():
+        raise ValueError("Enter an absolute file or folder path")
+    if _is_forbidden_path(candidate):
+        raise ValueError("Scanning system pseudo-filesystems is not allowed")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Path does not exist or cannot be accessed") from exc
+    if _is_forbidden_path(resolved):
+        raise ValueError("Scanning system pseudo-filesystems is not allowed")
+    if resolved.is_file():
+        if resolved.suffix.lower() != ".log":
+            raise ValueError("Only .log files can be added to live monitoring")
+        if not os.access(resolved, os.R_OK):
+            raise ValueError("File is not readable by the Zega Guard service user")
+        return "file", [resolved]
+    if resolved.is_dir():
+        found = []
+        base_depth = len(resolved.parts)
+        for root_str, dirs, files in os.walk(resolved, followlinks=False):
+            current = Path(root_str)
+            if len(current.parts) - base_depth >= 2:
+                dirs[:] = []
+            dirs[:] = sorted(d for d in dirs if not _is_forbidden_path(current / d))
+            for name in sorted(files):
+                if not name.lower().endswith(".log"):
+                    continue
+                item = current / name
+                if item.is_symlink():
+                    continue
+                try:
+                    real = item.resolve(strict=True)
+                except OSError:
+                    continue
+                if _is_forbidden_path(real) or not real.is_file() or not os.access(real, os.R_OK):
+                    continue
+                found.append(real)
+                if len(found) >= 25:
+                    return "directory", found
+        if not found:
+            raise ValueError("No readable .log files found in that folder")
+        return "directory", found
+    raise ValueError("Path must be a readable .log file or folder")
+
+
+@router.get("/logs/sources")
+def list_log_sources(request: Request, user: Admin):
+    tailer = getattr(request.app.state, "tailer", None)
+    with request.app.state.db.connect() as conn:
+        custom = [row[0] for row in conn.execute("SELECT path FROM monitored_paths ORDER BY id")]
+    return {"sources": tailer.status() if tailer else [], "custom_paths": custom}
+
+
+@router.post("/logs/sources/scan")
+def scan_log_source(payload: LogPathInput, request: Request, user: Admin):
+    try:
+        kind, discovered = _scan_server_log_path(payload.path)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    discovered_strs = [str(p) for p in discovered]
+    added = []
+    already = []
+    with request.app.state.db.connect(write=True) as conn:
+        for path_str in discovered_strs:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO monitored_paths(path,added_by,created_at) VALUES (?,?,?)",
+                (path_str, user["username"], utcnow()),
+            )
+            if cur.rowcount:
+                added.append(path_str)
+            else:
+                already.append(path_str)
+        _audit(conn, request, user, "logs.source.add", {
+            "scanned_path": payload.path.strip(), "kind": kind,
+            "added": len(added), "total_found": len(discovered_strs),
+        })
+    tailer = getattr(request.app.state, "tailer", None)
+    if tailer:
+        tailer.add_paths(discovered)
+    return {"scanned_path": payload.path.strip(), "kind": kind, "added": added,
+            "already_monitored": already, "total_found": len(discovered_strs)}
+
+
+@router.delete("/logs/sources")
+def remove_log_source(request: Request, user: Admin, path: str = Query(..., min_length=1, max_length=500)):
+    cleaned = path.strip()
+    with request.app.state.db.connect(write=True) as conn:
+        deleted = conn.execute("DELETE FROM monitored_paths WHERE path=?", (cleaned,)).rowcount
+        if not deleted:
+            raise HTTPException(404, "Custom log path not found")
+        _audit(conn, request, user, "logs.source.remove", {"path": cleaned})
+    env_paths = getattr(request.app.state, "env_log_paths", set())
+    tailer = getattr(request.app.state, "tailer", None)
+    if tailer and cleaned not in env_paths:
+        tailer.remove_path(cleaned)
+    return {"ok": True}
 
 
 @router.get("/topology/hosts")

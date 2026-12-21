@@ -210,6 +210,7 @@ class CoreApiTest(AppCase):
             ("GET", "/api/overview"),
             ("GET", "/api/overview/activity"),
             ("GET", "/api/incidents"),
+            ("GET", "/api/logs/sources"),
             ("GET", "/api/topology/hosts"),
             ("GET", "/api/topology/links"),
             ("POST", "/api/topology/discover-local"),

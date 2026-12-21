@@ -257,3 +257,36 @@ class SocApiTest(AppCase):
         self.assertTrue(rows[0]["timestamp"].endswith("+00:00"))
         act = self.client.get("/api/overview/activity?hours=24", headers=headers).json()
         self.assertTrue(any(item["id"] == rows[0]["id"] for item in act))
+
+    def test_extra_parsers_and_custom_log_source_scan(self):
+        from backend.log_parser import Detector, parse_line
+        import tempfile
+        from pathlib import Path
+
+        det = Detector()
+        ufw = parse_line("Dec 21 10:00:00 vps kernel: [UFW BLOCK] IN=eth0 SRC=198.51.100.20 DST=10.0.0.1 PROTO=TCP DPT=22")
+        self.assertEqual(det.classify(ufw)[2:], ("Firewall Denial", "Suspicious"))
+        f2b = parse_line("2026-12-21 10:00:01 fail2ban.actions [123]: NOTICE [sshd] Ban 203.0.113.45")
+        self.assertEqual(det.classify(f2b)[2:], ("Fail2Ban Block", "High Risk"))
+        sudo = parse_line("Dec 21 10:00:02 vps sudo: pam_unix(sudo:auth): authentication failure; user=admin")
+        self.assertEqual(det.classify(sudo)[2:], ("Sudo Auth Failure", "High Risk"))
+
+        headers = self.sign_in()
+        bad_rel = self.client.post("/api/logs/sources/scan", headers=headers, json={"path": "relative/a.log"})
+        self.assertEqual(bad_rel.status_code, 400)
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            log_file = base / "app.log"
+            log_file.write_text("", encoding="utf-8")
+            txt_file = base / "ignore.txt"
+            txt_file.write_text("", encoding="utf-8")
+            bad_ext = self.client.post("/api/logs/sources/scan", headers=headers, json={"path": str(txt_file)})
+            self.assertEqual(bad_ext.status_code, 400)
+            scan_dir = self.client.post("/api/logs/sources/scan", headers=headers, json={"path": str(base)})
+            self.assertEqual(scan_dir.status_code, 200)
+            self.assertEqual(scan_dir.json()["kind"], "directory")
+            self.assertEqual(scan_dir.json()["total_found"], 1)
+            listed = self.client.get("/api/logs/sources", headers=headers).json()
+            self.assertIn(str(log_file.resolve()), listed["custom_paths"])
+            removed = self.client.delete(f"/api/logs/sources?path={str(log_file.resolve())}", headers=headers)
+            self.assertEqual(removed.status_code, 200)

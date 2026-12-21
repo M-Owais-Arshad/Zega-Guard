@@ -97,6 +97,7 @@ class BrowserTest(unittest.TestCase):
             command.get_by_role("searchbox").press("Enter")
             expect(command).not_to_be_visible()
             expect(page.get_by_role("heading", name="Live log triage")).to_be_visible()
+            expect(page.locator("#log-source-form")).to_be_visible()
             expect(page.locator("#incidents").get_by_text("No records to display.")).to_be_visible()
             line = (ROOT / "sample_logs" / "nginx_access.log").read_bytes().splitlines()[0]
             with live_log.open("ab") as stream:

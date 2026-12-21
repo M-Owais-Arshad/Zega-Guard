@@ -18,6 +18,9 @@ SSH = re.compile(r"(?:Failed (?:password|publickey)|Invalid user).* from (?P<ip>
 SSH_ACCEPTED = re.compile(r"Accepted (?:password|publickey).* from (?P<ip>\S+) port \d+(?:\s|$)")
 SSH_TIME = re.compile(r"^[A-Z][a-z]{2}\s+\d+ \d\d:\d\d:\d\d|^\d{4}-\d\d-\d\dT\S+")
 SSH_HOST = re.compile(r"^\s+(\S+)\s+sshd(?:-session)?(?:\[\d+\])?:")
+UFW_BLOCK = re.compile(r"(?:\[UFW BLOCK\]|ZEGA_GUARD_LOCK).*?\bSRC=(?P<ip>\S+)")
+FAIL2BAN = re.compile(r"\bBan\s+(?P<ip>\S+)")
+SUDO_FAIL = re.compile(r"\bsudo(?:\[\d+\])?:\s+.*(?:authentication failure|incorrect password attempts)", re.I)
 WEB = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "[A-Z]+ ([^" ]+) HTTP/[^"]+" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
 SIGNATURE = re.compile(r"union\s+select|\bor\s+1\s*=\s*1|<script\b|\.\.[/\\]|(?:[?&])cmd=", re.I)
 SCANNER = re.compile(r"sqlmap|nikto|nmap", re.I)
@@ -68,6 +71,20 @@ def parse_line(line):
         host = SSH_HOST.match(line[stamp.end():]) if stamp else None
         return {"source_ip": match["ip"], "timestamp": stamp[0] if stamp else None,
                 "event_type": "ssh_failure", "target_host": host[1] if host else ""}
+    match = UFW_BLOCK.search(line)
+    if match:
+        stamp = SSH_TIME.match(line)
+        return {"source_ip": match["ip"], "timestamp": stamp[0] if stamp else None,
+                "event_type": "Firewall Denial", "target_host": ""}
+    match = FAIL2BAN.search(line)
+    if match and "fail2ban" in line.lower():
+        stamp = SSH_TIME.match(line)
+        return {"source_ip": match["ip"], "timestamp": stamp[0] if stamp else None,
+                "event_type": "Fail2Ban Block", "target_host": ""}
+    if SUDO_FAIL.search(line):
+        stamp = SSH_TIME.match(line)
+        return {"source_ip": "127.0.0.1", "timestamp": stamp[0] if stamp else None,
+                "event_type": "Sudo Auth Failure", "target_host": ""}
     match = WEB.match(line)
     if match:
         ip, stamp, path, status, agent = match.groups()
@@ -115,6 +132,8 @@ class Detector:
             return ip, when, "HTTP Service Error", "Suspicious"
         if event.casefold() in {"denied connection", "deny", "blocked", "drop", "firewall denied", "firewall denial"}:
             return ip, when, "Firewall Denial", "Suspicious"
+        if event.casefold() in {"fail2ban block", "sudo auth failure"}:
+            return ip, when, event, "High Risk"
         return ip, when, event[:80] or "Observed Traffic", "Normal"
 
     def ingest(self, db, name, contents, kind, source_kind="upload"):
@@ -155,22 +174,55 @@ class Detector:
 class Tailer:
     def __init__(self, db, paths, stop, interval=5, detector=None):
         self.db = db
-        self.paths = tuple(Path(path) for path in paths)
+        self._lock = threading.Lock()
+        self.paths = []
+        seen = set()
+        for raw in paths:
+            item = Path(raw)
+            key = str(item)
+            if key not in seen:
+                seen.add(key)
+                self.paths.append(item)
         self.stop = stop
         self.interval = interval
         self.positions = {}
         self.unavailable = set()
         self.detector = detector or Detector()
 
+    def add_paths(self, new_paths):
+        added = []
+        with self._lock:
+            existing = {str(p) for p in self.paths}
+            for raw in new_paths:
+                item = Path(raw)
+                key = str(item)
+                if key not in existing:
+                    existing.add(key)
+                    self.paths.append(item)
+                    added.append(key)
+        return added
+
+    def remove_path(self, raw_path):
+        target = str(Path(raw_path))
+        with self._lock:
+            self.paths = [p for p in self.paths if str(p) != target]
+            for key in list(self.positions):
+                if str(key) == target:
+                    self.positions.pop(key, None)
+            self.unavailable = {p for p in self.unavailable if str(p) != target}
+
     def poll(self):
-        for path in self.paths:
+        with self._lock:
+            current_paths = list(self.paths)
+        for path in current_paths:
             try:
                 with path.open("rb") as handle:
                     stat = os.fstat(handle.fileno())
                     identity = (stat.st_dev, stat.st_ino)
-                    initial = 0 if path in self.unavailable else stat.st_size
-                    old_identity, offset, discard = self.positions.get(path, (identity, initial, False))
-                    self.unavailable.discard(path)
+                    with self._lock:
+                        initial = 0 if path in self.unavailable else stat.st_size
+                        old_identity, offset, discard = self.positions.get(path, (identity, initial, False))
+                        self.unavailable.discard(path)
                     if old_identity != identity or stat.st_size < offset:
                         offset, discard = 0, False
                     handle.seek(offset)
@@ -179,29 +231,34 @@ class Tailer:
                         split = data.index(b"\n") + 1
                         data, offset, discard = data[split:], offset + split, False
                     if discard:
-                        self.positions[path] = (identity, offset + len(data), True)
+                        with self._lock:
+                            self.positions[path] = (identity, offset + len(data), True)
                         continue
                     end = data.rfind(b"\n") + 1
                     if end:
                         self.detector.ingest(self.db, str(path), data[:end].decode("utf-8", errors="replace"), "log", "live")
                     tail = len(data) - end
                     discard = tail > MAX_LINE
-                    self.positions[path] = (identity, offset + (len(data) if discard else end), discard)
+                    with self._lock:
+                        self.positions[path] = (identity, offset + (len(data) if discard else end), discard)
             except OSError:
-                self.unavailable.add(path)
+                with self._lock:
+                    self.unavailable.add(path)
                 continue
 
     def status(self):
         items = []
-        for path in self.paths:
+        with self._lock:
+            snapshot = list(self.paths)
+            offsets = {str(k): v[1] for k, v in self.positions.items()}
+        for path in snapshot:
             if not path.exists():
                 state = "Not found"
             elif not os.access(path, os.R_OK):
                 state = "No permission"
             else:
                 state = "Active"
-            offset = self.positions.get(path, (None, 0, False))[1]
-            items.append({"path": str(path), "state": state, "bytes_read": offset})
+            items.append({"path": str(path), "state": state, "bytes_read": offsets.get(str(path), 0)})
         return items
 
     def run(self):

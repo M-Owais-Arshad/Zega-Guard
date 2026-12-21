@@ -381,7 +381,9 @@ async function triage({ background = false, signal } = {}) {
     toggle.setAttribute("aria-pressed", String(toggle.dataset.incidentScope === state.filters.scope));
   }
   $("training-panel").hidden = !samples;
+  $("triage-sources").hidden = samples;
   $("operational-import").hidden = samples;
+  $("server-log-panel").hidden = samples;
   $("jump-import").hidden = samples;
   $("queue-title").textContent = samples ? "Training queue" : "Operational queue";
   $("queue-scope-note").textContent = samples ? "Practice records are excluded from operational totals."
@@ -413,6 +415,34 @@ async function triage({ background = false, signal } = {}) {
     state.incidentOffset = offset;
     return triage();
   });
+  if (!samples && !background) loadLogSources(signal);
+}
+
+async function loadLogSources(signal) {
+  const container = $("custom-log-sources");
+  if (!container) return;
+  try {
+    const data = await api("/logs/sources", { signal });
+    const statusByPath = new Map((data.sources || []).map(item => [item.path, item.state]));
+    const custom = data.custom_paths || [];
+    table(
+      container,
+      ["Path", "Status", ""],
+      custom.map(path => [
+        path,
+        statusBadge(statusByPath.get(path) || "Active"),
+        button("Remove", async () => {
+          if (!await confirmAction("Remove monitored path", `Stop live monitoring "${path}"? Existing incidents will be preserved.`, "Remove path")) return;
+          await api(`/logs/sources?path=${encodeURIComponent(path)}`, { method: "DELETE" });
+          await loadLogSources();
+          feedback(`Stopped monitoring ${path}.`);
+        }),
+      ]),
+      ["mono cell-wrap", "nowrap", "nowrap"]
+    );
+  } catch (error) {
+    if (error?.name !== "AbortError") container.replaceChildren(element("p", error.message));
+  }
 }
 
 const assetMap = new TopologyMap({
@@ -892,6 +922,10 @@ function formatAuditDetails(action, raw) {
     const file = data.file || data.filename || "log";
     return `${file}: ${data.inserted ?? 0} imported, ${data.duplicates ?? 0} duplicates`;
   }
+  if (action === "logs.source.add") {
+    return `Scanned ${data.kind || "path"} ${data.scanned_path}: ${data.added ?? 0} added (${data.total_found ?? 0} found)`;
+  }
+  if (action === "logs.source.remove") return `Stopped monitoring ${data.path}`;
   if (action === "topology.discover_local") {
     const parts = [`Detected ${data.host} (${data.ip})`];
     if (data.ports?.length) parts.push(`Ports: ${data.ports.join(", ")}`);
@@ -1193,6 +1227,22 @@ listen($("upload"), "submit", async () => {
   populate($("filters"), { scope: "operations", q: "", severity: "", status: "" });
   await applyFilters();
   feedback(`Imported ${result.inserted}. Skipped ${result.skipped}. Duplicates ${result.duplicates}.`);
+});
+listen($("log-source-form"), "submit", async () => {
+  const form = $("log-source-form");
+  const targetPath = (form.elements.path.value || "").trim();
+  if (!targetPath) throw new Error("Enter an absolute server file or folder path");
+  const ok = await confirmAction(
+    "Confirm server log scan",
+    `Are you sure you want to scan "${targetPath}" on this server for .log files and attach them to live monitoring? Only readable regular .log files (up to 25 files, max depth 2) will be added.`,
+    "Scan & monitor"
+  );
+  if (!ok) return;
+  const result = await api("/logs/sources/scan", { method: "POST", data: { path: targetPath } });
+  form.reset();
+  await loadLogSources();
+  const kindLabel = result.kind === "directory" ? "folder" : "file";
+  feedback(`Scanned ${kindLabel}: added ${result.added.length} new source(s) (${result.total_found} found).`);
 });
 for (const sampleBtn of document.querySelectorAll("[data-sample]")) {
   listen(sampleBtn, "click", async () => {

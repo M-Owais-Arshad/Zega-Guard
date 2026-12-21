@@ -157,3 +157,10 @@ Re-audited HTML/JS IDs (0 duplicates, 0 missing), XSS sinks (0), CyberGuard hits
 - **Local Server Auto-Detect (`POST /api/topology/discover-local`):** Added `_detect_local_server()` (hostname, local IP route probe, best-effort `ss -tlnH` listening TCP ports) and upsert endpoint (`backend/soc.py`) wired to **Auto-detect this server** in **Edit inventory**.
 - **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **44 tests in 76.903s — OK (0 failures, 0 errors, 0 skips)**.
 - **New Tests:** `test_per_service_protected_ports_in_firewall_and_access`, `test_discover_local_server_upserts_host`, updated 15-route `401` sweep, and browser checks for `#discover-local` and port preset toggle.
+
+## Extra Log Parsers, Auto-Discovery & Custom Path Scanner — 2026-12-21
+
+- **Parsers & Tailer (`backend/log_parser.py`):** Added UFW/iptables (`[UFW BLOCK]` / `ZEGA_GUARD_LOCK`), Fail2Ban (`Ban <IP>`), and `sudo` auth failure parsers; made `Tailer` thread-safe with dynamic `add_paths()` / `remove_path()` methods.
+- **Persistence & Safe Scanner (`brain/db_schema.sql`, `backend/main.py`, `backend/soc.py`):** Added `monitored_paths` table merged with `ZEGA_GUARD_LOG_PATHS` on startup, plus `GET /api/logs/sources`, `POST /api/logs/sources/scan` (rejects relative paths, `/proc`/`/sys`/`/dev`, non-`.log` files, symlinks; bounded to max depth 2 and 25 files), and `DELETE /api/logs/sources`.
+- **Installer & UI (`deploy/install.sh`, `frontend/index.html`, `frontend/assets/js/app.js`):** Auto-discovers existing Linux security logs on install; added **Monitor server log path** panel in Live Log Triage with a confirmation warning dialog showing the exact path before scanning.
+- **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **46 tests in 108.704s — OK (0 failures, 0 errors, 0 skips)**.
