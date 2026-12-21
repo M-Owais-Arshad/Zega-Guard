@@ -943,6 +943,11 @@ async function audit(signal) {
 }
 
 function formatAuditDetails(action, raw) {
+  if (action === "auth.login") return "Signed in";
+  if (action === "auth.logout") return "Signed out";
+  if (action === "auth.password_change") return "Password updated · Other sessions revoked";
+  if (action === "topology.reset") return "Restored sample topology";
+  if (action === "access.confirm") return "Access policy confirmed";
   if (!raw || raw === "{}") return "—";
   let data;
   try {
@@ -951,9 +956,6 @@ function formatAuditDetails(action, raw) {
     return String(raw);
   }
   if (!data || typeof data !== "object") return String(raw);
-  if (action === "auth.login") return "Signed in";
-  if (action === "auth.logout") return "Signed out";
-  if (action === "auth.password_change") return "Password updated · Other sessions revoked";
   if (action === "incident.respond") {
     const parts = [`Incident #${data.id} → ${data.status}`];
     if (data.advisory) parts.push(`Advisory: ${data.advisory}`);
@@ -968,13 +970,28 @@ function formatAuditDetails(action, raw) {
     return `Scanned ${data.kind || "path"} ${data.scanned_path}: ${data.added ?? 0} added (${data.total_found ?? 0} found)`;
   }
   if (action === "logs.source.remove") return `Stopped monitoring ${data.path}`;
+  if (action === "topology.host.add") {
+    return data.host ? `Added ${data.host} (${data.ip})` : `Added host #${data.id}`;
+  }
+  if (action === "topology.host.edit") {
+    if (data.previous_host && data.host) return `Renamed ${data.previous_host} → ${data.host} (${data.ip})`;
+    return data.host ? `Updated ${data.host} (${data.ip})` : `Updated host #${data.id}`;
+  }
+  if (action === "topology.host.delete") {
+    return data.host ? `Deleted ${data.host} (${data.ip})` : `Deleted host #${data.id}`;
+  }
+  if (action === "topology.link.add" || action === "topology.link.edit" || action === "topology.link.delete") {
+    const verb = action.endsWith(".add") ? "Added" : action.endsWith(".edit") ? "Updated" : "Deleted";
+    return data.source && data.target
+      ? `${verb} link ${data.source} → ${data.target} (${data.protocol}/${data.port})`
+      : `${verb} link #${data.id}`;
+  }
   if (action === "topology.discover_local") {
     const parts = [`Detected ${data.host} (${data.ip})`];
     if (data.ports?.length) parts.push(`Ports: ${data.ports.join(", ")}`);
     if (data.removed_samples) parts.push(`Cleared ${data.removed_samples} sample hosts`);
     return parts.join(" · ");
   }
-  if (action === "topology.reset") return "Restored sample topology";
   if (action === "access.update" || action === "access.recover") {
     if (!data.lockdown_enabled) return "Lockdown disabled";
     const parts = ["Lockdown enabled", data.whitelist_ip];
@@ -982,7 +999,6 @@ function formatAuditDetails(action, raw) {
     if (data.protected_ports) parts.push(`Ports: ${data.protected_ports}`);
     return parts.filter(Boolean).join(" · ");
   }
-  if (action === "access.confirm") return "Access policy confirmed";
   if (action === "access.rollback") {
     return data.automatic ? "Automatic rollback after confirmation timeout" : "Manual policy rollback";
   }

@@ -339,7 +339,8 @@ def add_host(payload: HostInput, request: Request, user: Admin):
             if conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0] >= 120:
                 raise HTTPException(409, "Topology is limited to 120 hosts")
             new = conn.execute("INSERT INTO hosts(name,ip,role,cvss_score,x,y,is_isolated) VALUES (?,?,?,?,?,?,?)", values)
-            _audit(conn, request, user, "topology.host.add", {"id": new.lastrowid})
+            _audit(conn, request, user, "topology.host.add",
+                   {"id": new.lastrowid, "host": values[0], "ip": values[1], "role": values[2]})
             return dict(conn.execute("SELECT * FROM hosts WHERE id=?", (new.lastrowid,)).fetchone())
     except sqlite3.IntegrityError as exc:
         raise HTTPException(409, "Host name already exists") from exc
@@ -357,7 +358,10 @@ def edit_host(host_id: int, payload: HostInput, request: Request, user: Admin):
                          (*values, host_id))
             conn.execute("UPDATE links SET source_host=? WHERE source_host=?", (values[0], current["name"]))
             conn.execute("UPDATE links SET target_host=? WHERE target_host=?", (values[0], current["name"]))
-            _audit(conn, request, user, "topology.host.edit", {"id": host_id})
+            details = {"id": host_id, "host": values[0], "ip": values[1], "role": values[2]}
+            if current["name"] != values[0]:
+                details["previous_host"] = current["name"]
+            _audit(conn, request, user, "topology.host.edit", details)
             return dict(conn.execute("SELECT * FROM hosts WHERE id=?", (host_id,)).fetchone())
     except sqlite3.IntegrityError as exc:
         raise HTTPException(409, "Host name already exists") from exc
@@ -366,12 +370,13 @@ def edit_host(host_id: int, payload: HostInput, request: Request, user: Admin):
 @router.delete("/topology/hosts/{host_id}")
 def delete_host(host_id: int, request: Request, user: Admin):
     with request.app.state.db.connect(write=True) as conn:
-        host = conn.execute("SELECT name FROM hosts WHERE id=?", (host_id,)).fetchone()
+        host = conn.execute("SELECT name,ip FROM hosts WHERE id=?", (host_id,)).fetchone()
         if not host:
             raise HTTPException(404, "Host not found")
         conn.execute("DELETE FROM links WHERE source_host=? OR target_host=?", (host["name"], host["name"]))
         conn.execute("DELETE FROM hosts WHERE id=?", (host_id,))
-        _audit(conn, request, user, "topology.host.delete", {"id": host_id})
+        _audit(conn, request, user, "topology.host.delete",
+               {"id": host_id, "host": host["name"], "ip": host["ip"]})
     return {"ok": True}
 
 
@@ -416,7 +421,10 @@ def _save_link(payload, request, user, link_id=None):
                 if not changed.rowcount:
                     raise HTTPException(404, "Link not found")
                 action = "edit"
-            _audit(conn, request, user, f"topology.link.{action}", {"id": link_id})
+            _audit(conn, request, user, f"topology.link.{action}", {
+                "id": link_id, "source": payload.source_host, "target": payload.target_host,
+                "protocol": payload.protocol, "port": payload.port,
+            })
             return dict(conn.execute("SELECT * FROM links WHERE id=?", (link_id,)).fetchone())
     except sqlite3.IntegrityError as exc:
         raise HTTPException(409, "A link already exists for this directed host pair") from exc
@@ -425,9 +433,14 @@ def _save_link(payload, request, user, link_id=None):
 @router.delete("/topology/links/{link_id}")
 def delete_link(link_id: int, request: Request, user: Admin):
     with request.app.state.db.connect(write=True) as conn:
-        if not conn.execute("DELETE FROM links WHERE id=?", (link_id,)).rowcount:
+        link = conn.execute("SELECT source_host,target_host,protocol,port FROM links WHERE id=?", (link_id,)).fetchone()
+        if not link:
             raise HTTPException(404, "Link not found")
-        _audit(conn, request, user, "topology.link.delete", {"id": link_id})
+        conn.execute("DELETE FROM links WHERE id=?", (link_id,))
+        _audit(conn, request, user, "topology.link.delete", {
+            "id": link_id, "source": link["source_host"], "target": link["target_host"],
+            "protocol": link["protocol"], "port": link["port"],
+        })
     return {"ok": True}
 
 
