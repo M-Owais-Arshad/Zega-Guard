@@ -151,6 +151,7 @@ kbd { font-size: .75rem; color: #b2b5be; background: #26272b; border: 1px solid 
 .panel-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
 .panel-head h2 { margin: 0; }
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; margin-bottom: 1rem; }
+#triage-sources { align-items: stretch; }
 .columns > .panel, .overview-split > .panel, .audit-workspace > .panel, .topology-workspace > .panel { margin-bottom: 0; }
 .overview-split, .audit-workspace, .topology-workspace { margin-bottom: 1rem; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 1rem; background: var(--bg-1); }
@@ -276,6 +277,7 @@ td button { min-height: 2rem; font-size: .77rem; padding: .3rem .52rem; }
   gap: var(--group-gap); border-bottom: 1px solid var(--line); margin-bottom: var(--group-gap); padding-bottom: var(--group-gap); }
 .inventory-editor .columns > .panel { margin-bottom: 0; }
 .inventory-editor .form-grid + .scroll { margin-top: 1rem; }
+.panel .form-grid + .scroll { margin-top: .85rem; }
 .inventory-editor td .actions { gap: var(--control-gap); }
 .lab-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .lab-form .form-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }

@@ -425,6 +425,12 @@ async function loadLogSources(signal) {
     const data = await api("/logs/sources", { signal });
     const statusByPath = new Map((data.sources || []).map(item => [item.path, item.state]));
     const custom = data.custom_paths || [];
+    if (!custom.length) {
+      container.hidden = true;
+      container.replaceChildren();
+      return;
+    }
+    container.hidden = false;
     table(
       container,
       ["Path", "Status", ""],
@@ -441,7 +447,10 @@ async function loadLogSources(signal) {
       ["mono cell-wrap", "nowrap", "nowrap"]
     );
   } catch (error) {
-    if (error?.name !== "AbortError") container.replaceChildren(element("p", error.message));
+    if (error?.name !== "AbortError") {
+      container.hidden = false;
+      container.replaceChildren(element("p", error.message));
+    }
   }
 }
 
