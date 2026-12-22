@@ -51,6 +51,7 @@ class DeploymentConfigTest(unittest.TestCase):
         self.assertNotIn("pip install --quiet --upgrade pip", script)
         self.assertIn("with db.connect() as conn:", script)
         self.assertIn("PYTHONPATH=\"$TARGET_DIR\"", script)
-        self.assertIn('ZEGA_HOST="${ZEGA_HOST:-127.0.0.1}"', script)
+        self.assertIn('ZEGA_HOST="${ZEGA_HOST:-0.0.0.0}"', script)
+        self.assertIn('ZEGA_OPEN_UFW="${ZEGA_OPEN_UFW:-1}"', script)
         self.assertIn("json.load(sys.stdin)", script)
         self.assertIn("sudo -u zega-guard zega-cli", script)

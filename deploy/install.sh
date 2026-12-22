@@ -9,9 +9,9 @@ SOURCE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 TARGET_DIR="/opt/zega-guard"
 ENV_DIR="/etc/zega-guard"
 ENV_FILE="$ENV_DIR/zega-guard.env"
-ZEGA_HOST="${ZEGA_HOST:-127.0.0.1}"
+ZEGA_HOST="${ZEGA_HOST:-0.0.0.0}"
 ZEGA_PORT="${ZEGA_PORT:-2098}"
-ZEGA_OPEN_UFW="${ZEGA_OPEN_UFW:-0}"
+ZEGA_OPEN_UFW="${ZEGA_OPEN_UFW:-1}"
 ZEGA_ADMIN_USERNAME="${ZEGA_ADMIN_USERNAME:-admin}"
 ZEGA_ADMIN_PASSWORD="${ZEGA_ADMIN_PASSWORD:-}"
 
@@ -268,6 +268,9 @@ verify_and_print_summary() {
   if [[ "$active_host" == "127.0.0.1" || "$active_host" == "::1" ]]; then
     printf '  Note       : Bound to loopback. Put behind HTTPS reverse proxy\n'
     printf '               or SSH tunnel (or pass ZEGA_HOST=0.0.0.0).\n'
+  elif [[ "$active_host" == "0.0.0.0" || "$active_host" == "::" ]]; then
+    printf '  Note       : Exposed on all interfaces (use HTTPS reverse proxy\n'
+    printf '               with ZEGA_HOST=127.0.0.1 ZEGA_OPEN_UFW=0 for TLS).\n'
   fi
   if [[ -n "$CREATED_PASSWORD" ]]; then
     printf '  Username   : %s\n' "$ZEGA_ADMIN_USERNAME"
