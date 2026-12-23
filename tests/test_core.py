@@ -180,6 +180,25 @@ class CoreApiTest(AppCase):
         self.assertEqual(rollback["whitelist_ip"], policy["whitelist_ip"])
         self.assertIsNone(rollback["pending_confirm_until"])
 
+    def test_pending_rollback_allowed_from_non_whitelisted_ip_only_with_auth(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.dict(os.environ, {"ZEGA_GUARD_TRUSTED_PROXIES": "127.0.0.1"}):
+                app = create_app(Path(folder) / "rollback.db", bootstrap=ADMIN, start_telegram=False)
+            with TestClient(app, client=("127.0.0.1", 40000)) as client:
+                xff = {"X-Forwarded-For": "203.0.113.50"}
+                token = client.post("/api/auth/login", headers=xff,
+                                    json=dict(zip(("username", "password"), ADMIN))).json()["token"]
+                auth_headers = {**xff, "Authorization": f"Bearer {token}"}
+                policy = {"lockdown_enabled": True, "whitelist_ip": "198.51.100.8", "backup_ip": ""}
+                self.assertEqual(client.put("/api/access/config", headers=auth_headers, json=policy).status_code, 200)
+                # Unauthenticated rollback is rejected with 401
+                self.assertEqual(client.post("/api/access/rollback", headers=xff).status_code, 401)
+                # Authenticated admin can still roll back from the same session during the 60s window
+                rb = client.post("/api/access/rollback", headers=auth_headers)
+                self.assertEqual(rb.status_code, 200)
+                self.assertFalse(rb.json()["lockdown_enabled"])
+                self.assertIsNone(rb.json()["pending_confirm_until"])
+
     def test_large_body_limit(self):
         response = self.client.post("/api/logs/ingest", content=b"x" * 2_000_001)
         self.assertEqual(response.status_code, 413)
