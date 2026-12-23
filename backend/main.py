@@ -168,7 +168,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
                 await run_in_threadpool(_deny_event, db, ip)
             pending = await run_in_threadpool(lambda: app.state.access.current()["pending_confirm_until"])
             detail = (
-                "Access denied — your current IP is not in the pending whitelist. "
+                f"Access denied — your current IP ({ip or 'unknown'}) is not in the pending whitelist. "
                 "Switch to the allowed IP to confirm, or wait for the 60s auto-rollback."
                 if pending else "Access denied"
             )
@@ -230,20 +230,23 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
             raise HTTPException(400, str(exc)) from exc
         return {"ok": True}
 
-    @app.get("/api/access/config")
-    def access_config(request: Request, user: Admin):
+    def _access_payload(state, request):
         return {
-            **app.state.access.current(),
+            **state,
             "client_ip": request.state.client_ip,
             "kernel_enforce_available": bool(getattr(firewall, "enabled", False)),
         }
+
+    @app.get("/api/access/config")
+    def access_config(request: Request, user: Admin):
+        return _access_payload(app.state.access.current(), request)
 
     @app.put("/api/access/config")
     def update_access(payload: AccessInput, request: Request, user: Admin):
         try:
             policy = Access.policy(payload.lockdown_enabled, payload.whitelist_ip, payload.backup_ip,
                                    payload.enforce_kernel, payload.protected_ports)
-            return app.state.access.set(policy, user["username"], request.state.client_ip)
+            return _access_payload(app.state.access.set(policy, user["username"], request.state.client_ip), request)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except (RuntimeError, OSError) as exc:
@@ -252,7 +255,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
     @app.post("/api/access/confirm")
     def confirm(payload: Confirmation, request: Request, user: Admin):
         try:
-            return app.state.access.confirm(payload.updated_at, user["username"], request.state.client_ip)
+            return _access_payload(app.state.access.confirm(payload.updated_at, user["username"], request.state.client_ip), request)
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc
         except ValueError as exc:
@@ -266,7 +269,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
             raise HTTPException(503, "Firewall rollback failed") from exc
         if result is None:
             raise HTTPException(409, "No pending change")
-        return result
+        return _access_payload(result, request)
 
     app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="dashboard")
     return app
