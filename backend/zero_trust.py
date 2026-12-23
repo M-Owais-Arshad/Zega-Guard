@@ -15,13 +15,17 @@ POLICY = ("lockdown_enabled", "whitelist_ip", "backup_ip", "enforce_kernel", "pr
 def normalize_ports(raw=""):
     if raw is None or raw == "":
         raw = os.getenv("ZEGA_GUARD_PORTS", "2098")
+    if isinstance(raw, str) and raw.strip().lower() in {"all", "*"}:
+        return "all"
     tokens = raw.split(",") if isinstance(raw, str) else [str(item) for item in raw]
     parts = [part.strip() for part in tokens if part.strip()]
+    if len(parts) == 1 and parts[0].lower() in {"all", "*"}:
+        return "all"
     if not parts:
         parts = ["2098"]
     values = sorted({int(part) for part in parts})
     if not values or len(values) > 15 or min(values) < 1 or max(values) > 65535:
-        raise ValueError("Configure between 1 and 15 valid protected TCP ports (1–65535)")
+        raise ValueError("Configure 'all' or between 1 and 15 valid protected TCP ports (1–65535)")
     return ",".join(map(str, values))
 
 

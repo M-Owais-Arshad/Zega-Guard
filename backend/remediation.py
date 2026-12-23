@@ -106,7 +106,8 @@ def update_telegram(payload: TelegramInput, request: Request, user: Admin):
 @router.post("/telegram/test")
 def telegram_test(request: Request, user: Admin):
     bot = request.app.state.bot
-    token = bot.config()["bot_token"]
+    config = bot.config()
+    token = config["bot_token"]
     if not token:
         raise HTTPException(400, "Configure a bot token first")
     try:
@@ -114,9 +115,25 @@ def telegram_test(request: Request, user: Admin):
         webhook = bot.transport(token, "getWebhookInfo")
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(502, "Telegram connection test failed") from exc
-    return {"ok": bool(identity and identity.get("is_bot")) and not bool(webhook and webhook.get("url")),
-            "bot_username": identity.get("username", "") if identity else "",
-            "webhook_active": bool(webhook and webhook.get("url"))}
+    ok = bool(identity and identity.get("is_bot")) and not bool(webhook and webhook.get("url"))
+    menu_sent = False
+    if ok and config.get("admin_chat_id"):
+        try:
+            text, markup = bot._welcome(config)
+            bot.transport(token, "sendMessage", {
+                "chat_id": config["admin_chat_id"],
+                "text": text,
+                "reply_markup": markup,
+            })
+            menu_sent = True
+        except (RuntimeError, ValueError, OSError):
+            menu_sent = False
+    return {
+        "ok": ok,
+        "bot_username": identity.get("username", "") if identity else "",
+        "webhook_active": bool(webhook and webhook.get("url")),
+        "menu_sent": menu_sent,
+    }
 
 
 @router.get("/audit")

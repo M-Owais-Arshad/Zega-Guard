@@ -240,3 +240,84 @@ class ConsoleTest(unittest.TestCase):
         self.assertIn("--dports 22,2098,5432", batches[0])
         with self.assertRaises(ValueError):
             Access.policy(True, "198.51.100.8", protected_ports="99999")
+
+    def test_full_server_lockdown_firewall_rules(self):
+        batches = []
+
+        def run(command, data=None):
+            if data:
+                batches.append((command, data))
+            return "-P INPUT ACCEPT\n"
+
+        fw = Firewall(enabled=True, ports=[2098], runner=run)
+        policy = Access.policy(True, "198.51.100.8", "2001:db8::9", enforce=True, protected_ports="all")
+        self.assertEqual(policy["protected_ports"], "all")
+        fw.apply(policy)
+        self.assertEqual(len(batches), 2)
+        v4_rules = batches[0][1]
+        v6_rules = batches[1][1]
+        self.assertNotIn("--dports", v4_rules)
+        self.assertIn("-I INPUT 1 -m comment --comment zega-guard-managed -j ZEGA_GUARD_LOCK", v4_rules)
+        self.assertIn("ESTABLISHED,RELATED", v4_rules)
+        self.assertIn("ipv6-icmp", v6_rules)
+        self.assertIn("-s 198.51.100.8", v4_rules)
+        self.assertIn("-s 2001:db8::9", v6_rules)
+
+    def test_telegram_inline_buttons_and_non_admin_silence(self):
+        from backend.auth import hash_password
+        from backend.telegram_bot import TelegramBot
+        from backend.zero_trust import Access
+        import time
+
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "inline.db")
+            db.initialize()
+            access = Access(db)
+            bot = TelegramBot(db, access, threading.Event())
+            cfg = {
+                "enabled": 1,
+                "admin_chat_id": "12345",
+                "bot_username": "admin",
+                "bot_password_hash": hash_password("strong-pass-123"),
+                "session_ttl_minutes": 15,
+                "updated_at": "v1",
+            }
+            now = int(time.time())
+
+            def msg(chat_id, text):
+                return {"message": {"chat": {"id": chat_id, "type": "private"}, "date": now, "text": text}}
+
+            def cb(chat_id, data):
+                return {"callback_query": {"id": "cb1", "data": data, "message": {"chat": {"id": chat_id, "type": "private"}}}}
+
+            # Non-admin must remain completely silent on both /start and callback_query
+            self.assertIsNone(bot.handle_update(msg(99999, "/start"), cfg))
+            self.assertIsNone(bot.handle_update(cb(99999, "status"), cfg))
+
+            # Admin /start returns welcome + inline login button
+            start = bot.handle_update(msg(12345, "/start"), cfg)
+            self.assertIsNotNone(start)
+            self.assertIn("inline_keyboard", start[1])
+            self.assertEqual(start[1]["inline_keyboard"][0][0]["callback_data"], "login_prompt")
+
+            # Guided inline login flow
+            prompt_user = bot.handle_update(cb(12345, "login_prompt"), cfg)
+            self.assertIn("username", prompt_user[0].lower())
+            prompt_pw = bot.handle_update(msg(12345, "admin"), cfg)
+            self.assertIn("password", prompt_pw[0].lower())
+            authed = bot.handle_update(msg(12345, "strong-pass-123"), cfg)
+            self.assertEqual(authed[0], "Recovery session active.")
+            self.assertIn("inline_keyboard", authed[1])
+
+            # Allow IP -> Full Server Lock -> Unlock via inline buttons
+            access.set(access.policy(True, "198.51.100.8"), "telegram", "12345", recovery=True)
+            locked = bot.handle_update(cb(12345, "lock_all_exec"), cfg)
+            self.assertIn("Full server lockdown", locked[0])
+            self.assertEqual(access.current()["protected_ports"], "all")
+
+            status = bot.handle_update(cb(12345, "status"), cfg)
+            self.assertIn("Full server (All ports)", status[0])
+
+            unlocked = bot.handle_update(cb(12345, "unlock_exec"), cfg)
+            self.assertEqual(unlocked[0], "Lockdown is off.")
+            self.assertFalse(access.current()["lockdown_enabled"])

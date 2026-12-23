@@ -343,8 +343,9 @@
               <label class="check span-full"><input type="checkbox" name="lockdown_enabled"> <span>Enable lockdown</span></label>
               <label>Primary IP <span class="ip-row"><input name="whitelist_ip" maxlength="64" placeholder="e.g. 203.0.113.10"><button type="button" id="use-my-ip">Use my IP</button></span></label>
               <label>Backup IP <input name="backup_ip" maxlength="64" placeholder="Optional failover IP"></label>
-              <label class="span-full">Protected service ports (TCP, comma-separated) <input name="protected_ports" maxlength="120" placeholder="2098, 22, 5432"></label>
+              <label class="span-full">Protected service ports (TCP, comma-separated) <input name="protected_ports" maxlength="120" placeholder="2098, 22, 5432 or all"></label>
               <div class="port-presets span-full" role="group" aria-label="Service port presets">
+                <button type="button" data-port="all">Full server (All ports)</button>
                 <button type="button" data-port="2098">2098 · Zega Guard</button>
                 <button type="button" data-port="22">22 · SSH</button>
                 <button type="button" data-port="5432">5432 · Postgres</button>
@@ -373,6 +374,7 @@
               <label>Recovery username <input name="bot_username" maxlength="64"></label>
               <label>Recovery password <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
               <label>Session minutes <input name="session_ttl_minutes" min="1" max="15" value="15" type="number" required></label>
+              <p class="panel-sub span-full">After saving, click <strong>Test connection</strong> to push the interactive button menu to your admin chat (or send <code>/start</code>).</p>
               <div class="form-actions">
                 <button class="primary">Save bot settings</button>
                 <button type="button" id="test-telegram">Test connection</button>

@@ -129,6 +129,7 @@ class TelegramBot:
         self.transport = transport
         self.limit = RateLimit()
         self.session = None
+        self._pending = None
 
     def config(self):
         with self.db.connect() as conn:
@@ -143,7 +144,169 @@ class TelegramBot:
                 "admin_chat_id": config["admin_chat_id"], "bot_username": config["bot_username"],
                 "password_set": bool(config["bot_password_hash"]), "session_ttl_minutes": config["session_ttl_minutes"]}
 
-    def handle(self, update, config):
+    @staticmethod
+    def _login_markup():
+        return {"inline_keyboard": [
+            [{"text": "🔐 Sign in", "callback_data": "login_prompt"},
+             {"text": "❓ Commands", "callback_data": "help"}],
+        ]}
+
+    @staticmethod
+    def _main_markup():
+        return {"inline_keyboard": [
+            [{"text": "📊 Status", "callback_data": "status"},
+             {"text": "🚨 Incidents", "callback_data": "incidents"}],
+            [{"text": "🔓 Unlock Server", "callback_data": "unlock_confirm"},
+             {"text": "✅ Allow New IP", "callback_data": "allow_prompt"}],
+            [{"text": "🛡️ Full Server Lock", "callback_data": "lock_all_confirm"},
+             {"text": "🚪 Sign out", "callback_data": "logout"}],
+        ]}
+
+    @staticmethod
+    def _confirm_markup(yes_data, yes_label):
+        return {"inline_keyboard": [
+            [{"text": yes_label, "callback_data": yes_data},
+             {"text": "❌ Cancel", "callback_data": "menu"}],
+        ]}
+
+    @staticmethod
+    def _cancel_markup():
+        return {"inline_keyboard": [
+            [{"text": "❌ Cancel", "callback_data": "menu"}],
+        ]}
+
+    def _is_authed(self, config):
+        return bool(self.session and self.session[0] == config["updated_at"] and time.monotonic() < self.session[1])
+
+    def _status_text(self):
+        state = self.access.current()
+        ports = state.get("protected_ports") or "2098"
+        scope = "Full server (All ports)" if str(ports).lower() == "all" else f"Ports: {ports}"
+        return (
+            f"Lockdown: {'on' if state['lockdown_enabled'] else 'off'}. "
+            f"Primary IP: {state['whitelist_ip'] or 'unset'}. {scope}."
+        )
+
+    def _incidents_text(self):
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT event_type,severity FROM incidents WHERE source_kind<>'sample' ORDER BY id DESC LIMIT 3"
+            ).fetchall()
+        return "\n".join(f"{row['severity']}: {row['event_type']}" for row in rows) or "No incidents recorded."
+
+    def _attempt_login(self, chat_id, username, password, config):
+        if not self.limit.allow(chat_id):
+            return "Too many login attempts. Try again later.", self._login_markup()
+        pw_ok = verify_password(password, config["bot_password_hash"])
+        user_ok = hmac.compare_digest(username.encode("utf-8"), config["bot_username"].encode("utf-8"))
+        if pw_ok and user_ok:
+            self.session = (config["updated_at"], time.monotonic() + config["session_ttl_minutes"] * 60)
+            self._pending = None
+            return "Recovery session active.", self._main_markup()
+        return "Invalid credentials.", self._login_markup()
+
+    def _allow_ip(self, raw_ip, chat_id):
+        try:
+            policy = self.access.policy(True, raw_ip.strip())
+        except ValueError:
+            return "Enter a valid IP address.", self._main_markup()
+        self.access.set(policy, "telegram", chat_id, recovery=True, keep_kernel=True)
+        return (
+            f"Primary allowed IP: {policy['whitelist_ip']}. Confirm access in the dashboard within 60 seconds.",
+            self._main_markup(),
+        )
+
+    def _welcome(self, config):
+        if self._is_authed(config):
+            return f"🛡️ Zega Guard Recovery\n{self._status_text()}", self._main_markup()
+        return (
+            "🛡️ Zega Guard Recovery Bot\n"
+            "Tap Sign in below (or send /login <username> <password>) to unlock or manage server lockdown.",
+            self._login_markup(),
+        )
+
+    def _help_text(self, config):
+        text = (
+            "Zega Guard Recovery Commands:\n"
+            "• /start or /menu — Open button menu\n"
+            "• /login <user> <pass> — Sign in\n"
+            "• /status — Check lockdown status\n"
+            "• /unlock — Disable lockdown\n"
+            "• /allow <IP> — Whitelist a new primary IP\n"
+            "• /incidents — Latest 3 incidents\n"
+            "• /logout — Close recovery session"
+        )
+        return text, (self._main_markup() if self._is_authed(config) else self._login_markup())
+
+    def handle_update(self, update, config):
+        cb = update.get("callback_query")
+        if isinstance(cb, dict):
+            msg = cb.get("message")
+            chat = msg.get("chat") if isinstance(msg, dict) else None
+            if not isinstance(chat, dict):
+                return None
+            chat_id = str(chat.get("id", ""))
+            if not config["enabled"] or chat_id != config["admin_chat_id"] or chat.get("type") != "private":
+                return None
+            callback_id = cb.get("id")
+            data = cb.get("data", "")
+            if not isinstance(data, str):
+                return None
+            if data == "login_prompt":
+                self._pending = "login_user"
+                return "Enter your recovery username:", self._cancel_markup(), callback_id
+            if data == "help":
+                text, markup = self._help_text(config)
+                return text, markup, callback_id
+            if data == "menu":
+                self._pending = None
+                text, markup = self._welcome(config)
+                return text, markup, callback_id
+            if not self._is_authed(config):
+                self._pending = None
+                return "Sign in to use recovery commands.", self._login_markup(), callback_id
+            if data == "status":
+                return self._status_text(), self._main_markup(), callback_id
+            if data == "incidents":
+                return self._incidents_text(), self._main_markup(), callback_id
+            if data == "logout":
+                self.session = None
+                self._pending = None
+                return "Recovery session closed.", self._login_markup(), callback_id
+            if data == "unlock_confirm":
+                return "Disable server lockdown now?", self._confirm_markup("unlock_exec", "✅ Confirm Unlock"), callback_id
+            if data == "unlock_exec":
+                self.access.set(self.access.policy(False), "telegram", chat_id, recovery=True, keep_kernel=True)
+                return "Lockdown is off.", self._main_markup(), callback_id
+            if data == "allow_prompt":
+                self._pending = "allow_ip"
+                return "Send the new primary IP address to whitelist:", self._cancel_markup(), callback_id
+            if data == "lock_all_confirm":
+                state = self.access.current()
+                if not state["whitelist_ip"]:
+                    self._pending = "allow_ip"
+                    return "No primary IP is set yet. Send an IP address to whitelist first:", self._cancel_markup(), callback_id
+                return (
+                    f"Lock ALL inbound server ports to {state['whitelist_ip']} only? (60s confirm window)",
+                    self._confirm_markup("lock_all_exec", "🛡️ Confirm Full Lock"),
+                    callback_id,
+                )
+            if data == "lock_all_exec":
+                state = self.access.current()
+                if not state["whitelist_ip"]:
+                    return "Set a primary IP first using Allow New IP.", self._main_markup(), callback_id
+                policy = self.access.policy(
+                    True, state["whitelist_ip"], state.get("backup_ip", ""),
+                    bool(state.get("enforce_kernel")), "all",
+                )
+                self.access.set(policy, "telegram", chat_id, recovery=True, keep_kernel=False)
+                return (
+                    f"Full server lockdown active for {policy['whitelist_ip']}. Confirm in dashboard within 60s.",
+                    self._main_markup(),
+                    callback_id,
+                )
+            return None
+
         msg = update.get("message")
         if not isinstance(msg, dict) or not isinstance(msg.get("chat"), dict):
             return None
@@ -157,42 +320,60 @@ class TelegramBot:
         text = msg.get("text", "")
         if not isinstance(text, str) or len(text) > 512:
             return None
-        command, _, argument = text.strip().partition(" ")
+        stripped = text.strip()
+        if not stripped.startswith("/") and self._pending is not None:
+            pending = self._pending
+            if pending == "login_user":
+                self._pending = ("login_pass", stripped)
+                return "Enter your recovery password:", self._cancel_markup(), None
+            if isinstance(pending, tuple) and pending[0] == "login_pass":
+                self._pending = None
+                reply, markup = self._attempt_login(chat_id, pending[1], stripped, config)
+                return reply, markup, None
+            if pending == "allow_ip":
+                if not self._is_authed(config):
+                    self._pending = None
+                    return "Sign in to use recovery commands.", self._login_markup(), None
+                self._pending = None
+                reply, markup = self._allow_ip(stripped, chat_id)
+                return reply, markup, None
+
+        command, _, argument = stripped.partition(" ")
+        if command in {"/start", "/menu"}:
+            self._pending = None
+            reply, markup = self._welcome(config)
+            return reply, markup, None
+        if command == "/help":
+            reply, markup = self._help_text(config)
+            return reply, markup, None
         if command == "/login":
-            if not self.limit.allow(chat_id):
-                return "Too many login attempts. Try again later."
+            self._pending = None
             username, _, password = argument.partition(" ")
-            pw_ok = verify_password(password, config["bot_password_hash"])
-            user_ok = hmac.compare_digest(username.encode("utf-8"), config["bot_username"].encode("utf-8"))
-            if pw_ok and user_ok:
-                self.session = (config["updated_at"], time.monotonic() + config["session_ttl_minutes"] * 60)
-                return "Recovery session active."
-            return "Invalid credentials."
-        if not self.session or self.session[0] != config["updated_at"] or time.monotonic() >= self.session[1]:
-            return "Sign in to use recovery commands." if command in {"/allow", "/unlock", "/status", "/incidents"} else None
+            reply, markup = self._attempt_login(chat_id, username, password, config)
+            return reply, markup, None
+        if not self._is_authed(config):
+            if command in {"/allow", "/unlock", "/status", "/incidents"}:
+                return "Sign in to use recovery commands.", self._login_markup(), None
+            return None
         if command == "/logout":
             self.session = None
-            return "Recovery session closed."
+            self._pending = None
+            return "Recovery session closed.", self._login_markup(), None
         if command == "/unlock":
             self.access.set(self.access.policy(False), "telegram", chat_id, recovery=True, keep_kernel=True)
-            return "Lockdown is off."
+            return "Lockdown is off.", self._main_markup(), None
         if command == "/allow":
-            try:
-                policy = self.access.policy(True, argument.strip())
-            except ValueError:
-                return "Enter a valid IP address."
-            self.access.set(policy, "telegram", chat_id, recovery=True, keep_kernel=True)
-            return f"Primary allowed IP: {policy['whitelist_ip']}. Confirm access in the dashboard within 60 seconds."
+            reply, markup = self._allow_ip(argument, chat_id)
+            return reply, markup, None
         if command == "/status":
-            state = self.access.current()
-            return f"Lockdown: {'on' if state['lockdown_enabled'] else 'off'}. Primary IP: {state['whitelist_ip'] or 'unset'}."
+            return self._status_text(), self._main_markup(), None
         if command == "/incidents":
-            with self.db.connect() as conn:
-                rows = conn.execute(
-                    "SELECT event_type,severity FROM incidents WHERE source_kind<>'sample' ORDER BY id DESC LIMIT 3"
-                ).fetchall()
-            return "\n".join(f"{row['severity']}: {row['event_type']}" for row in rows) or "No incidents recorded."
+            return self._incidents_text(), self._main_markup(), None
         return None
+
+    def handle(self, update, config):
+        result = self.handle_update(update, config)
+        return result[0] if result is not None else None
 
     def run(self):
         offset = 0
@@ -205,19 +386,32 @@ class TelegramBot:
                     self.stop.wait(5)
                     continue
                 if token != config["bot_token"]:
-                    token, offset, self.session = config["bot_token"], 0, None
-                updates = self.transport(token, "getUpdates", {"offset": offset, "timeout": 25,
-                                         "limit": 25, "allowed_updates": ["message"]}, timeout=30)
+                    token, offset, self.session, self._pending = config["bot_token"], 0, None, None
+                updates = self.transport(
+                    token,
+                    "getUpdates",
+                    {"offset": offset, "timeout": 25, "limit": 25, "allowed_updates": ["message", "callback_query"]},
+                    timeout=30,
+                )
                 for update in updates or []:
                     if self.stop.is_set() or self.config()["updated_at"] != config["updated_at"]:
                         break
                     offset = max(offset, int(update["update_id"]) + 1)
                     try:
-                        reply = self.handle(update, config)
+                        result = self.handle_update(update, config)
                     except (OSError, RuntimeError, sqlite3.Error):
-                        reply = "Recovery operation failed. Check the provider console."
-                    if reply is not None:
-                        self.transport(token, "sendMessage", {"chat_id": config["admin_chat_id"], "text": reply})
+                        result = ("Recovery operation failed. Check the provider console.", None, None)
+                    if result is not None:
+                        reply, markup, callback_id = result
+                        if callback_id:
+                            try:
+                                self.transport(token, "answerCallbackQuery", {"callback_query_id": callback_id})
+                            except (OSError, RuntimeError, ValueError):
+                                pass
+                        payload = {"chat_id": config["admin_chat_id"], "text": reply}
+                        if markup:
+                            payload["reply_markup"] = markup
+                        self.transport(token, "sendMessage", payload)
                 delay = 2
             except (RuntimeError, OSError, sqlite3.Error, TypeError, ValueError, KeyError, AttributeError):
                 logging.getLogger(__name__).warning("Telegram recovery polling failed")

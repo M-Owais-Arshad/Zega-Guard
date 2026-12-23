@@ -166,7 +166,13 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         if not await run_in_threadpool(app.state.access.allowed, ip):
             if denial_limit.allow(ip):
                 await run_in_threadpool(_deny_event, db, ip)
-            return _security_headers(JSONResponse({"detail": "Access denied"}, status_code=403))
+            pending = await run_in_threadpool(lambda: app.state.access.current()["pending_confirm_until"])
+            detail = (
+                "Access denied — your current IP is not in the pending whitelist. "
+                "Switch to the allowed IP to confirm, or wait for the 60s auto-rollback."
+                if pending else "Access denied"
+            )
+            return _security_headers(JSONResponse({"detail": detail}, status_code=403))
         if request.method in {"POST", "PUT", "PATCH"}:
             total = 0
             chunks = []

@@ -842,7 +842,9 @@ function countdown() {
 function syncPortPresets() {
   const input = $("access-form").elements.protected_ports;
   if (!input) return;
-  const active = new Set(input.value.split(",").map(item => item.trim()).filter(Boolean));
+  const raw = input.value.trim().toLowerCase();
+  const isAll = raw === "all" || raw === "*";
+  const active = new Set(isAll ? ["all"] : input.value.split(",").map(item => item.trim()).filter(Boolean));
   for (const btn of document.querySelectorAll(".port-presets button[data-port]")) {
     btn.setAttribute("aria-pressed", String(active.has(btn.dataset.port)));
   }
@@ -869,10 +871,12 @@ function showAccess(config) {
       : "";
   }
   const backupNote = config.backup_ip ? ` · Backup: ${config.backup_ip}` : "";
-  const portsNote = config.protected_ports ? ` · Ports: ${config.protected_ports}` : "";
+  const isAll = String(config.protected_ports || "").trim().toLowerCase() === "all";
+  const portsNote = config.protected_ports ? (isAll ? " · Scope: Full server (All ports)" : ` · Ports: ${config.protected_ports}`) : "";
+  const selfNote = state.clientIp && state.clientIp !== "127.0.0.1" && state.clientIp !== "::1" ? ` · Your IP: ${state.clientIp}` : "";
   $("access-summary").textContent = config.lockdown_enabled
-    ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}${backupNote}${portsNote}`
-    : `Lockdown is off. Enabling it starts a 60-second confirmation window.${portsNote}`;
+    ? `${config.pending_confirm_until ? "Pending confirmation" : "Active"} · ${config.enforce_kernel ? "App and Linux firewall" : "Application only"} · ${config.whitelist_ip}${backupNote}${portsNote}${selfNote}`
+    : `Lockdown is off. Enabling it starts a 60-second confirmation window.${portsNote}${selfNote}`;
   $("topbar-lockdown").textContent = config.pending_confirm_until ? "Lockdown: Pending"
     : config.lockdown_enabled ? "Lockdown: Active" : "Lockdown: Off";
   $("topbar-lockdown").className = `badge ${config.pending_confirm_until ? "warning" : config.lockdown_enabled ? "risk" : "neutral"}`;
@@ -1425,7 +1429,13 @@ $("access-form").elements.protected_ports.addEventListener("input", syncPortPres
 for (const btn of document.querySelectorAll(".port-presets button[data-port]")) {
   btn.addEventListener("click", () => {
     const input = $("access-form").elements.protected_ports;
-    const set = new Set(input.value.split(",").map(item => item.trim()).filter(Boolean));
+    const raw = input.value.trim().toLowerCase();
+    if (btn.dataset.port === "all") {
+      input.value = raw === "all" || raw === "*" ? "2098" : "all";
+      syncPortPresets();
+      return;
+    }
+    const set = new Set(raw === "all" || raw === "*" ? [] : input.value.split(",").map(item => item.trim()).filter(Boolean));
     if (set.has(btn.dataset.port)) set.delete(btn.dataset.port);
     else set.add(btn.dataset.port);
     input.value = [...set].sort((a, b) => Number(a) - Number(b)).join(", ");
@@ -1463,6 +1473,18 @@ listen($("access-form"), "submit", async () => {
   const form = $("access-form");
   const data = { ...fields(form), lockdown_enabled: form.elements.lockdown_enabled.checked,
     enforce_kernel: form.elements.enforce_kernel.checked };
+  const primary = (data.whitelist_ip || "").trim();
+  const backup = (data.backup_ip || "").trim();
+  const selfIp = state.clientIp;
+  if (data.lockdown_enabled && selfIp && selfIp !== "127.0.0.1" && selfIp !== "::1"
+      && selfIp !== primary && selfIp !== backup) {
+    const proceed = await confirmAction(
+      "Your current IP will be blocked",
+      `You are connected from ${selfIp}, which is not in Primary (${primary || "empty"}) or Backup (${backup || "none"}). Saving will deny your current session for 60 seconds unless you switch to an allowed IP to confirm — otherwise it auto-rolls back.`,
+      "Save anyway"
+    );
+    if (!proceed) return;
+  }
   showAccess(await api("/access/config", { method: "PUT", data }));
   feedback("Access policy saved.");
 });
@@ -1496,7 +1518,8 @@ listen($("clear-telegram-token"), "click", async () => {
 listen($("test-telegram"), "click", async () => {
   const result = await api("/telegram/test", { method: "POST" });
   const webhookNote = result.webhook_active ? " (Note: an active webhook may conflict with long polling.)" : "";
-  feedback(result.ok ? `Connected to @${result.bot_username}.${webhookNote}` : "Telegram long polling is unavailable.", !result.ok);
+  const menuNote = result.menu_sent ? " Interactive menu sent to your admin chat." : "";
+  feedback(result.ok ? `Connected to @${result.bot_username}.${menuNote}${webhookNote}` : "Telegram long polling is unavailable.", !result.ok);
 });
 for (const item of document.querySelectorAll("[data-export]")) {
   listen(item, "click", async () => {
