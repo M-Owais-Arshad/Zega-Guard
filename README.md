@@ -6,6 +6,12 @@
 
 **Zega Guard** is a lightweight, isolated, production-ready Security Operations Center (SOC), Zero-Trust Single-IP Access Controller, and AI Attack-Path Analyzer built for Linux VPS servers and local security operations.
 
+## Dashboard Preview
+
+| Security Overview | Zero-Trust & Telegram Recovery |
+| --- | --- |
+| ![Zega Guard Security Overview](docs/screenshots/overview.png) | ![Zega Guard Zero-Trust & Telegram Recovery](docs/screenshots/zero-trust.png) |
+
 ## Key Capabilities
 - **Real Production Log Triage:** Incremental 5s inode-tracked tailing of SSH (`/var/log/auth.log`), UFW, Fail2Ban, `sudo`, and Nginx/Apache logs, plus `.log`/`.csv`/`.json` uploads, a safe server path/folder scanner, and exact log-file filtering.
 - **Formal AI Problem Formulation & 4 Search Algorithms:** Editable CVSS-weighted network topology with **BFS**, **DFS**, **UCS**, and **A\*** (provably admissible heuristic) + **Optimal Single-Cut Containment Recommender**.
