@@ -38,7 +38,7 @@
 ## Key Capabilities
 
 - **Real Production Log Triage:** Incremental 5s inode-tracked tailing of SSH (`/var/log/auth.log`), UFW, Fail2Ban, `sudo`, and Nginx/Apache logs, plus `.log`/`.csv`/`.json` uploads, a safe server path/folder scanner, and exact log-file filtering.
-- **Formal AI Problem Formulation & 4 Search Algorithms:** Editable CVSS-weighted network topology with **BFS**, **DFS**, **UCS**, and **A\*** (provably admissible heuristic) + **Optimal Single-Cut Containment Recommender**.
+- **CVSS-Weighted Attack-Path & Containment Engine:** Editable CVSS-weighted network topology with **BFS**, **DFS**, **UCS**, and **A\*** (provably admissible heuristic) + **Optimal Single-Cut Containment Recommender**.
 - **Zero-Trust Single-IP Lockdown:** FastAPI allowlist middleware + isolated `ZEGA_GUARD_LOCK` Linux firewall chain supporting both **per-service TCP port isolation** and **full server lockdown (`all` ports)** with **60-second Dead-Man's Switch** auto-rollback.
 - **Interactive Inline-Button Telegram Recovery:** Configured from the Web Dashboard with PBKDF2-hashed credentials and encrypted `0600` token storage; non-admin `chat_id`s are **silently ignored**.
 - **Stealth Carbon UI:** Build-free Vanilla HTML/CSS/JS SPA (zero `npm`, zero external CDNs, strict CSP, `< 45 MB` idle RAM).
