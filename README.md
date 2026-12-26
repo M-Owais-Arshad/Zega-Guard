@@ -8,11 +8,11 @@
 
 <br>
 
-[![CI](https://github.com/M-Owais-Arshad/Zega-Guard/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/M-Owais-Arshad/Zega-Guard/actions/workflows/ci.yml)&nbsp;&nbsp;
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3a6ce8?style=flat-square)&nbsp;&nbsp;
-![License: MIT](https://img.shields.io/badge/license-MIT-34c47c?style=flat-square)&nbsp;&nbsp;
-![Idle RAM](https://img.shields.io/badge/idle_RAM-%3C_45_MB-161d29?style=flat-square)&nbsp;&nbsp;
-![Zero npm](https://img.shields.io/badge/frontend-zero_npm_%2F_CDN-161d29?style=flat-square)
+[![CI](https://img.shields.io/github/actions/workflow/status/M-Owais-Arshad/Zega-Guard/ci.yml?branch=main&style=flat&label=CI&labelColor=191a1c&color=34c47c)](https://github.com/M-Owais-Arshad/Zega-Guard/actions/workflows/ci.yml)&nbsp;
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3a6ce8?style=flat&labelColor=191a1c)&nbsp;
+![License: MIT](https://img.shields.io/badge/License-MIT-34c47c?style=flat&labelColor=191a1c)&nbsp;
+![Idle RAM](https://img.shields.io/badge/Idle_RAM-%3C_45_MB-3a6ce8?style=flat&labelColor=191a1c)&nbsp;
+![Zero npm](https://img.shields.io/badge/Frontend-Zero_npm_%2F_CDN-3a6ce8?style=flat&labelColor=191a1c)
 
 <br>
 
