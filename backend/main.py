@@ -171,11 +171,13 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
                 and bool(pending)
                 and pending > utcnow()
             )
-            if not can_pending_rollback:
+            if can_pending_rollback:
+                request.state.allow_pending_rollback = True
+            else:
                 if denial_limit.allow(ip):
                     await run_in_threadpool(_deny_event, db, ip)
                 detail = (
-                    f"Access denied — your current IP ({ip or 'unknown'}) is not in the pending whitelist. "
+                    f"Access denied - your current IP ({ip or 'unknown'}) is not in the pending whitelist. "
                     "Switch to the allowed IP to confirm, or wait for the 60s auto-rollback."
                     if pending else "Access denied"
                 )
@@ -211,6 +213,7 @@ def create_app(db_path=None, *, bootstrap=None, firewall=None, window=60, log_pa
         if not result:
             _auth_incident(db, ip, "Panel Login Failure", "Suspicious")
             raise HTTPException(401, "Invalid credentials")
+        app.state.auth.limit.reset(ip)
         return result
 
     @app.post("/api/auth/logout")

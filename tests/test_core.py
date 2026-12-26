@@ -198,6 +198,34 @@ class CoreApiTest(AppCase):
                 self.assertEqual(rb.status_code, 200)
                 self.assertFalse(rb.json()["lockdown_enabled"])
                 self.assertIsNone(rb.json()["pending_confirm_until"])
+                # Even if admin IP flips mid-window, authenticated rollback still succeeds
+                self.assertEqual(client.put("/api/access/config", headers=auth_headers, json=policy).status_code, 200)
+                flipped_headers = {"X-Forwarded-For": "203.0.113.99", "Authorization": f"Bearer {token}"}
+                rb2 = client.post("/api/access/rollback", headers=flipped_headers)
+                self.assertEqual(rb2.status_code, 200)
+                self.assertFalse(rb2.json()["lockdown_enabled"])
+
+    def test_valid_logins_reset_rate_limit_and_untrusted_proxy_fails_closed(self):
+        # 6 valid logins must not trigger 429 or false brute-force alert
+        for _ in range(6):
+            res = self.client.post("/api/auth/login", json=dict(zip(("username", "password"), ADMIN)))
+            self.assertEqual(res.status_code, 200)
+        # Loopback request carrying proxy headers without trusted proxy config fails closed
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.dict(os.environ, {"ZEGA_GUARD_TRUSTED_PROXIES": ""}):
+                app = create_app(Path(folder) / "proxy_bypass.db", bootstrap=ADMIN, start_telegram=False)
+            with TestClient(app, client=("127.0.0.1", 40000)) as client:
+                token = client.post("/api/auth/login", json=dict(zip(("username", "password"), ADMIN))).json()["token"]
+                auth = {"Authorization": f"Bearer {token}"}
+                pol = client.put("/api/access/config", headers=auth,
+                                 json={"lockdown_enabled": True, "whitelist_ip": "198.51.100.8"}).json()
+                self.assertEqual(client.post("/api/access/confirm", headers=auth,
+                                             json={"updated_at": pol["updated_at"]}).status_code, 403)
+                # XFF from unconfigured loopback proxy must be denied (not loopback-bypassed)
+                self.assertEqual(client.get("/api/system/health",
+                                            headers={"X-Forwarded-For": "203.0.113.7"}).status_code, 403)
+                # Direct loopback without forwarding headers still works
+                self.assertEqual(client.get("/api/system/health").status_code, 200)
 
     def test_large_body_limit(self):
         response = self.client.post("/api/logs/ingest", content=b"x" * 2_000_001)

@@ -12,6 +12,7 @@ ENV_FILE="$ENV_DIR/zega-guard.env"
 ZEGA_HOST="${ZEGA_HOST:-0.0.0.0}"
 ZEGA_PORT="${ZEGA_PORT:-2098}"
 ZEGA_OPEN_UFW="${ZEGA_OPEN_UFW:-1}"
+ZEGA_ENFORCE="${ZEGA_ENFORCE:-1}"
 ZEGA_ADMIN_USERNAME="${ZEGA_ADMIN_USERNAME:-admin}"
 ZEGA_ADMIN_PASSWORD="${ZEGA_ADMIN_PASSWORD:-}"
 
@@ -32,6 +33,9 @@ if not (1 <= port <= 65535):
 PY
   if [[ "$ZEGA_OPEN_UFW" != "0" && "$ZEGA_OPEN_UFW" != "1" ]]; then
     die "ZEGA_OPEN_UFW must be 0 or 1."
+  fi
+  if [[ "$ZEGA_ENFORCE" != "0" && "$ZEGA_ENFORCE" != "1" ]]; then
+    die "ZEGA_ENFORCE must be 0 or 1."
   fi
 }
 
@@ -171,7 +175,7 @@ configure_env_and_systemd() {
     cat > "$ENV_FILE" <<ENV
 ZEGA_GUARD_HOST=${ZEGA_HOST}
 ZEGA_GUARD_PORT=${ZEGA_PORT}
-ZEGA_GUARD_ENFORCE=0
+ZEGA_GUARD_ENFORCE=${ZEGA_ENFORCE}
 ZEGA_GUARD_PORTS=${ZEGA_PORT}
 ZEGA_GUARD_FIREWALL_SOCKET=/run/zega-guard-firewall.sock
 ZEGA_GUARD_LOG_PATHS=${discovered_logs}
@@ -262,7 +266,7 @@ verify_and_print_summary() {
   fi
 
   printf '\n============================================================\n'
-  printf '  Zega Guard Enterprise SOC — Installation Complete!\n'
+  printf '  Zega Guard Enterprise SOC - Installation Complete!\n'
   printf '============================================================\n'
   printf '  Portal URL : http://%s:%s/\n' "$display_url_host" "$active_port"
   if [[ "$active_host" == "127.0.0.1" || "$active_host" == "::1" ]]; then
@@ -275,7 +279,7 @@ verify_and_print_summary() {
   if [[ -n "$CREATED_PASSWORD" ]]; then
     printf '  Username   : %s\n' "$ZEGA_ADMIN_USERNAME"
     printf '  Password   : %s\n' "$CREATED_PASSWORD"
-    printf '  (Save this password now — it is PBKDF2-hashed in SQLite)\n'
+    printf '  (Save this password now - it is PBKDF2-hashed in SQLite)\n'
   else
     printf '  Admin Auth : Existing administrator account active\n'
   fi

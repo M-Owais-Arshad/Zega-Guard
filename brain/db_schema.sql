@@ -121,4 +121,3 @@ CREATE TABLE IF NOT EXISTS monitored_paths (
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_incidents_timestamp ON incidents(timestamp);
 CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs(timestamp);
-CREATE INDEX IF NOT EXISTS idx_links_hosts ON links(source_host, target_host);

@@ -176,12 +176,29 @@ class LogPathInput(BaseModel):
     path: str = Field(min_length=1, max_length=500)
 
 
-_FORBIDDEN_PREFIXES = ("/proc", "/sys", "/dev")
+_FORBIDDEN_PREFIXES = ("/proc", "/sys", "/dev", "/root/.ssh", "/etc/shadow")
 
 
 def _is_forbidden_path(target: Path):
-    text = str(target)
+    text = str(target).replace("\\", "/")
     return any(text == prefix or text.startswith(prefix + "/") for prefix in _FORBIDDEN_PREFIXES)
+
+
+def _is_allowed_log_root(resolved: Path):
+    raw = os.getenv("ZEGA_GUARD_ALLOWED_LOG_DIRS", "").strip()
+    if not raw:
+        return True
+    for entry in raw.split(os.pathsep):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            root = Path(entry).resolve(strict=False)
+            if resolved == root or root in resolved.parents:
+                return True
+        except (OSError, RuntimeError):
+            continue
+    return False
 
 
 def _scan_server_log_path(raw_path: str):
@@ -191,6 +208,8 @@ def _scan_server_log_path(raw_path: str):
     candidate = Path(cleaned)
     if not candidate.is_absolute():
         raise ValueError("Enter an absolute file or folder path")
+    if candidate.is_symlink():
+        raise ValueError("Symlinks cannot be added directly to live monitoring")
     if _is_forbidden_path(candidate):
         raise ValueError("Scanning system pseudo-filesystems is not allowed")
     try:
@@ -199,6 +218,8 @@ def _scan_server_log_path(raw_path: str):
         raise ValueError("Path does not exist or cannot be accessed") from exc
     if _is_forbidden_path(resolved):
         raise ValueError("Scanning system pseudo-filesystems is not allowed")
+    if not _is_allowed_log_root(resolved):
+        raise ValueError("Path is outside ZEGA_GUARD_ALLOWED_LOG_DIRS")
     if resolved.is_file():
         if resolved.suffix.lower() != ".log":
             raise ValueError("Only .log files can be added to live monitoring")

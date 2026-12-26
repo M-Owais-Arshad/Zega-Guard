@@ -18,10 +18,21 @@ def bootstrap_admin(db, username):
         raise ValueError("An administrator already exists")
 
 
+def _env_port(default=2098):
+    raw = os.getenv("ZEGA_GUARD_PORT", "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return value if 1 <= value <= 65535 else default
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run Zega Guard Enterprise")
     parser.add_argument("--host", default=os.getenv("ZEGA_GUARD_HOST", "127.0.0.1"))
-    parser.add_argument("--port", type=int, default=int(os.getenv("ZEGA_GUARD_PORT", "2098")))
+    parser.add_argument("--port", type=int, default=_env_port())
     parser.add_argument("--bootstrap-admin", metavar="USERNAME", help="Create the first admin and exit")
     args = parser.parse_args()
     if args.bootstrap_admin:

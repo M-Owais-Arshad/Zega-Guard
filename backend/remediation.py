@@ -31,17 +31,29 @@ class TelegramInput(BaseModel):
     session_ttl_minutes: int = Field(default=15, ge=1, le=15)
 
 
+def _safe_advisory_port():
+    raw = os.getenv("ZEGA_GUARD_PORT") or os.getenv("ZEGA_GUARD_PORTS", "2098").split(",")[0].strip() or "2098"
+    try:
+        value = int(raw)
+    except ValueError:
+        return 2098
+    return value if 1 <= value <= 65535 else 2098
+
+
 def advisory(platform, source):
     ip = normalize_ip(source)
-    port = os.getenv("ZEGA_GUARD_PORT") or os.getenv("ZEGA_GUARD_PORTS", "2098").split(",")[0].strip() or "2098"
+    addr = ip_address(ip)
+    if addr.is_loopback or addr.is_unspecified:
+        raise ValueError("Cannot generate block rule for loopback or unspecified IP")
+    port = _safe_advisory_port()
     if platform == "iptables":
-        tool = "iptables" if ip_address(ip).version == 4 else "ip6tables"
+        tool = "iptables" if addr.version == 4 else "ip6tables"
         return f"sudo {tool} -S ZEGA_GUARD_LOCK\nReview protected-port access from {ip} in the displayed rules."
     if platform == "ufw":
         return f"sudo ufw deny proto tcp from {ip} to any port {port}"
     if platform == "netsh":
-        return f"netsh advfirewall firewall add rule name=Zega Guard-{ip} dir=in action=block remoteip={ip}"
-    prefix = 32 if ip_address(ip).version == 4 else 128
+        return f'netsh advfirewall firewall add rule name="Zega Guard-{ip}" dir=in action=block remoteip={ip}'
+    prefix = 32 if addr.version == 4 else 128
     return (f"Review the affected security group's ingress sources for {ip}/{prefix}. Restrict the relevant rule to "
             "trusted CIDRs or sources. AWS security groups use allow rules.")
 

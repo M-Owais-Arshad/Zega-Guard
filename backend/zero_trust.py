@@ -57,9 +57,9 @@ def client_ip(request, proxies):
         return ""
     if _is_trusted(peer, proxies):
         forwarded = request.headers.getlist("x-forwarded-for")
-        if len(forwarded) != 1:
+        if not forwarded:
             return ""
-        parts = [part.strip() for part in forwarded[0].split(",") if part.strip()]
+        parts = [part.strip() for header in forwarded for part in header.split(",") if part.strip()]
         if not parts:
             return ""
         try:
@@ -70,6 +70,14 @@ def client_ip(request, proxies):
             if not _is_trusted(candidate, proxies):
                 return candidate
         return normalized[-1]
+    if peer:
+        try:
+            if ipaddress.ip_address(peer).is_loopback and any(
+                request.headers.get(name) for name in ("x-forwarded-for", "x-real-ip", "forwarded")
+            ):
+                return ""
+        except ValueError:
+            return ""
     return peer
 
 
@@ -168,17 +176,19 @@ class Access:
         finally:
             self.changed.set()
 
-    def confirm(self, version, actor, ip):
+    def confirm(self, version, actor, ip, *, trusted_recovery=False):
         with self.db.connect(write=True) as conn:
             current = self._read(conn)
             deadline = current["pending_confirm_until"]
-            if not deadline or current["updated_at"] != version or deadline <= utcnow():
+            if not deadline or deadline <= utcnow():
                 raise ValueError("No matching active confirmation window")
-            if ip not in (current["whitelist_ip"], current["backup_ip"]):
+            if not trusted_recovery and current["updated_at"] != version:
+                raise ValueError("No matching active confirmation window")
+            if not trusted_recovery and ip not in (current["whitelist_ip"], current["backup_ip"]):
                 raise PermissionError("Confirm from an allowed address")
             conn.execute("UPDATE access_config SET pending_confirm_until=NULL,pending_previous_json=NULL,"
                          "updated_at=? WHERE id=1", (utcnow(),))
-            audit(conn, actor, ip, "access.confirm", {})
+            audit(conn, actor, ip, "access.confirm", {"recovery": trusted_recovery} if trusted_recovery else {})
             result = self._public(self._read(conn))
         self.changed.set()
         return result
@@ -206,11 +216,11 @@ class Access:
     def watch(self):
         while not self.stopped.is_set():
             self.changed.clear()
-            wait = 5
+            wait = 60
             try:
                 deadline = self.current()["pending_confirm_until"]
                 if deadline:
-                    wait = max(0, min(wait, (datetime.fromisoformat(deadline) - datetime.now(timezone.utc)).total_seconds()))
+                    wait = max(0, min(5, (datetime.fromisoformat(deadline) - datetime.now(timezone.utc)).total_seconds()))
                     if wait == 0:
                         self.rollback("system", "", expired_only=True)
                         continue

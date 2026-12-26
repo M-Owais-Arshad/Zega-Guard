@@ -18,7 +18,7 @@ class SearchProblem:
             cost = max(1, round(11 - self.hosts[target]["cvss_score"])) + row["friction"]
             if cost < 1:
                 raise ValueError("Topology edge costs must be positive")
-            self.edges[source][target] = cost
+            self.edges[source][target] = min(cost, self.edges[source].get(target, cost))
             if source not in self.reverse[target]:
                 self.reverse[target].append(source)
         self.minimum_cost = min((cost for edges in self.edges.values() for cost in edges.values()), default=1)

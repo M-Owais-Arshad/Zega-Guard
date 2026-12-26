@@ -20,7 +20,9 @@ def principal(request: Request):
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not 32 <= len(token) <= 128:
         raise HTTPException(401, "Bearer token required")
-    user = request.app.state.auth.user(token, request.state.client_ip)
+    user = request.app.state.auth.user(
+        token, request.state.client_ip, ignore_ip=getattr(request.state, "allow_pending_rollback", False)
+    )
     if not user:
         raise HTTPException(401, "Session expired or invalid")
     if user.get("role") != "admin":
@@ -80,6 +82,10 @@ class RateLimit:
             recent.append(now)
             return True
 
+    def reset(self, key):
+        with self.lock:
+            self.entries.pop(key, None)
+
 
 class Auth:
     def __init__(self, db):
@@ -89,7 +95,7 @@ class Auth:
 
     def bootstrap(self, username, password):
         if not 1 <= len(username) <= 64 or not 12 <= len(password) <= 256 or username.strip() != username:
-            raise ValueError("Use a username of 1–64 characters and a password of 12–256 characters")
+            raise ValueError("Use a username of 1-64 characters and a password of 12-256 characters")
         with self.db.connect(write=True) as conn:
             if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                 return False
@@ -114,13 +120,20 @@ class Auth:
             audit(conn, username, ip, "auth.login", {})
         return {"token": token, "expires_at": expiry, "username": username, "role": user["role"]}
 
-    def user(self, token, ip):
+    def user(self, token, ip, *, ignore_ip=False):
         with self.db.connect() as conn:
-            result = conn.execute(
-                "SELECT users.username,users.role FROM sessions JOIN users ON users.id=sessions.user_id "
-                "WHERE token_hash=? AND client_ip=? AND expires_at>?",
-                (token_hash(token), ip, utcnow()),
-            ).fetchone()
+            if ignore_ip:
+                result = conn.execute(
+                    "SELECT users.username,users.role FROM sessions JOIN users ON users.id=sessions.user_id "
+                    "WHERE token_hash=? AND expires_at>?",
+                    (token_hash(token), utcnow()),
+                ).fetchone()
+            else:
+                result = conn.execute(
+                    "SELECT users.username,users.role FROM sessions JOIN users ON users.id=sessions.user_id "
+                    "WHERE token_hash=? AND client_ip=? AND expires_at>?",
+                    (token_hash(token), ip, utcnow()),
+                ).fetchone()
         return dict(result) if result else None
 
     def logout(self, token, user, ip):

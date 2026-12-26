@@ -30,6 +30,7 @@ def _load_key(db_path):
             raw = key_path.read_bytes()
             if len(raw) == 32:
                 return raw
+            raise RuntimeError("Existing Telegram secret key file is invalid")
         key = secrets.token_bytes(32)
         key_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
@@ -94,7 +95,8 @@ def decrypt_token(db, stored):
             return ""
         stream = _keystream(enc_key, nonce, len(cipher))
         return bytes(a ^ b for a, b in zip(cipher, stream)).decode("utf-8")
-    except (OSError, ValueError, UnicodeDecodeError):
+    except (OSError, ValueError, UnicodeDecodeError, RuntimeError):
+        logging.getLogger(__name__).warning("Unable to decrypt stored Telegram bot token")
         return ""
 
 
@@ -212,8 +214,8 @@ class TelegramBot:
             return "Enter a valid IP address.", self._main_markup()
         self.access.set(policy, "telegram", chat_id, recovery=True, keep_kernel=True)
         return (
-            f"Primary allowed IP: {policy['whitelist_ip']}. Confirm access in the dashboard within 60 seconds.",
-            self._main_markup(),
+            f"Primary allowed IP: {policy['whitelist_ip']}. Tap Confirm Lockdown below or confirm in the dashboard within 60 seconds.",
+            self._confirm_markup("confirm_lock", "✅ Confirm Lockdown"),
         )
 
     def _welcome(self, config):
@@ -233,6 +235,7 @@ class TelegramBot:
             "• /status — Check lockdown status\n"
             "• /unlock — Disable lockdown\n"
             "• /allow <IP> — Whitelist a new primary IP\n"
+            "• /confirm — Confirm active pending lockdown\n"
             "• /incidents — Latest 3 incidents\n"
             "• /logout — Close recovery session"
         )
@@ -291,6 +294,12 @@ class TelegramBot:
                     self._confirm_markup("lock_all_exec", "🛡️ Confirm Full Lock"),
                     callback_id,
                 )
+            if data == "confirm_lock":
+                try:
+                    self.access.confirm(None, "telegram", chat_id, trusted_recovery=True)
+                except ValueError:
+                    return "No active pending confirmation window.", self._main_markup(), callback_id
+                return "Lockdown confirmed.", self._main_markup(), callback_id
             if data == "lock_all_exec":
                 state = self.access.current()
                 if not state["whitelist_ip"]:
@@ -301,8 +310,8 @@ class TelegramBot:
                 )
                 self.access.set(policy, "telegram", chat_id, recovery=True, keep_kernel=False)
                 return (
-                    f"Full server lockdown active for {policy['whitelist_ip']}. Confirm in dashboard within 60s.",
-                    self._main_markup(),
+                    f"Full server lockdown active for {policy['whitelist_ip']}. Tap Confirm Lockdown below within 60s.",
+                    self._confirm_markup("confirm_lock", "✅ Confirm Lockdown"),
                     callback_id,
                 )
             return None
@@ -315,7 +324,8 @@ class TelegramBot:
         if not config["enabled"] or chat_id != config["admin_chat_id"] or chat.get("type") != "private":
             return None
         timestamp = msg.get("date", 0)
-        if type(timestamp) is not int or not -15 <= time.time() - timestamp <= 120:
+        if type(timestamp) is not int or not -60 <= time.time() - timestamp <= 120:
+            logging.getLogger(__name__).warning("Dropped stale or clock-skewed Telegram admin message")
             return None
         text = msg.get("text", "")
         if not isinstance(text, str) or len(text) > 512:
@@ -365,6 +375,12 @@ class TelegramBot:
         if command == "/allow":
             reply, markup = self._allow_ip(argument, chat_id)
             return reply, markup, None
+        if command == "/confirm":
+            try:
+                self.access.confirm(None, "telegram", chat_id, trusted_recovery=True)
+            except ValueError:
+                return "No active pending confirmation window.", self._main_markup(), None
+            return "Lockdown confirmed.", self._main_markup(), None
         if command == "/status":
             return self._status_text(), self._main_markup(), None
         if command == "/incidents":
@@ -398,7 +414,20 @@ class TelegramBot:
                         break
                     offset = max(offset, int(update["update_id"]) + 1)
                     try:
+                        was_login_secret = isinstance(self._pending, tuple) and self._pending[0] == "login_pass"
+                        msg_obj = update.get("message") if isinstance(update.get("message"), dict) else None
+                        msg_text = msg_obj.get("text", "") if msg_obj else ""
+                        is_login_cmd = isinstance(msg_text, str) and msg_text.strip().startswith("/login ")
                         result = self.handle_update(update, config)
+                        if (was_login_secret or is_login_cmd) and msg_obj and msg_obj.get("message_id"):
+                            try:
+                                self.transport(
+                                    token,
+                                    "deleteMessage",
+                                    {"chat_id": config["admin_chat_id"], "message_id": msg_obj["message_id"]},
+                                )
+                            except (OSError, RuntimeError, ValueError):
+                                pass
                     except (OSError, RuntimeError, sqlite3.Error):
                         result = ("Recovery operation failed. Check the provider console.", None, None)
                     if result is not None:

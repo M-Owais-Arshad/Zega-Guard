@@ -10,7 +10,7 @@ import threading
 from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote_plus
 
 from .zero_trust import normalize_ip
 
@@ -18,11 +18,12 @@ SSH = re.compile(r"(?:Failed (?:password|publickey)|Invalid user).* from (?P<ip>
 SSH_ACCEPTED = re.compile(r"Accepted (?:password|publickey).* from (?P<ip>\S+) port \d+(?:\s|$)")
 SSH_TIME = re.compile(r"^[A-Z][a-z]{2}\s+\d+ \d\d:\d\d:\d\d|^\d{4}-\d\d-\d\dT\S+")
 SSH_HOST = re.compile(r"^\s+(\S+)\s+sshd(?:-session)?(?:\[\d+\])?:")
+SUDO_HOST = re.compile(r"^\s+(\S+)\s+sudo(?:\[\d+\])?:")
 UFW_BLOCK = re.compile(r"(?:\[UFW BLOCK\]|ZEGA_GUARD_LOCK).*?\bSRC=(?P<ip>\S+)")
 FAIL2BAN = re.compile(r"\bBan\s+(?P<ip>\S+)")
 SUDO_FAIL = re.compile(r"\bsudo(?:\[\d+\])?:\s+.*(?:authentication failure|incorrect password attempts)", re.I)
 WEB = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "[A-Z]+ ([^" ]+) HTTP/[^"]+" (\d{3}) \S+(?: "[^"]*" "([^"]*)")?')
-SIGNATURE = re.compile(r"union\s+select|\bor\s+1\s*=\s*1|<script\b|\.\.[/\\]|(?:[?&])cmd=", re.I)
+SIGNATURE = re.compile(r"union(?:\s+|/\*.*?\*/)+select|\bor\s+1\s*=\s*1|<script\b|\.\.[/\\]|(?:[?&])cmd=", re.I)
 SCANNER = re.compile(r"sqlmap|nikto|nmap", re.I)
 MAX_LINE = 16_384
 
@@ -51,7 +52,7 @@ def _timestamp(value=None):
 def _unquote_deep(value, max_rounds=3):
     current = value
     for _ in range(max_rounds):
-        decoded = unquote(current)
+        decoded = unquote_plus(current)
         if decoded == current:
             break
         current = decoded
@@ -83,8 +84,9 @@ def parse_line(line):
                 "event_type": "Fail2Ban Block", "target_host": ""}
     if SUDO_FAIL.search(line):
         stamp = SSH_TIME.match(line)
+        host = SUDO_HOST.match(line[stamp.end():]) if stamp else None
         return {"source_ip": "127.0.0.1", "timestamp": stamp[0] if stamp else None,
-                "event_type": "Sudo Auth Failure", "target_host": ""}
+                "event_type": "Sudo Auth Failure", "target_host": host[1] if host else ""}
     match = WEB.match(line)
     if match:
         ip, stamp, path, status, agent = match.groups()
@@ -148,6 +150,7 @@ class Detector:
             pairs = ((parse_line(line) if len(line) <= MAX_LINE else None, line) for line in contents.splitlines())
         imported = []
         skipped = 0
+        seen_raw = set()
         for row, raw in pairs:
             if not isinstance(row, dict) or len(raw) > MAX_LINE:
                 skipped += 1
@@ -158,7 +161,11 @@ class Detector:
                 skipped += 1
                 continue
             identity = f"sample\0{name}" if source_kind == "sample" else name
-            uid = hashlib.sha256(f"{identity}\0{raw}".encode()).hexdigest()
+            if (identity, raw) in seen_raw and severity != "Normal":
+                uid = hashlib.sha256(f"{identity}\0{severity}\0{event}\0{raw}".encode()).hexdigest()
+            else:
+                uid = hashlib.sha256(f"{identity}\0{raw}".encode()).hexdigest()
+            seen_raw.add((identity, raw))
             target = str(row.get("target_host") or "Local Host")[:80]
             imported.append((uid, when.astimezone(timezone.utc).isoformat(timespec="microseconds"), ip, target, event, severity, name, raw, source_kind))
         with db.connect(write=True) as conn:

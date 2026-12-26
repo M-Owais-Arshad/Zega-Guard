@@ -265,7 +265,7 @@ class ConsoleTest(unittest.TestCase):
 
     def test_telegram_inline_buttons_and_non_admin_silence(self):
         from backend.auth import hash_password
-        from backend.telegram_bot import TelegramBot
+        from backend.telegram_bot import TelegramBot, decrypt_token
         from backend.zero_trust import Access
         import time
 
@@ -309,11 +309,17 @@ class ConsoleTest(unittest.TestCase):
             self.assertEqual(authed[0], "Recovery session active.")
             self.assertIn("inline_keyboard", authed[1])
 
-            # Allow IP -> Full Server Lock -> Unlock via inline buttons
+            # Allow IP -> Full Server Lock -> Confirm in Telegram -> Unlock via inline buttons
             access.set(access.policy(True, "198.51.100.8"), "telegram", "12345", recovery=True)
             locked = bot.handle_update(cb(12345, "lock_all_exec"), cfg)
             self.assertIn("Full server lockdown", locked[0])
             self.assertEqual(access.current()["protected_ports"], "all")
+            self.assertIsNotNone(access.current()["pending_confirm_until"])
+            self.assertEqual(locked[1]["inline_keyboard"][0][0]["callback_data"], "confirm_lock")
+
+            confirmed = bot.handle_update(cb(12345, "confirm_lock"), cfg)
+            self.assertEqual(confirmed[0], "Lockdown confirmed.")
+            self.assertIsNone(access.current()["pending_confirm_until"])
 
             status = bot.handle_update(cb(12345, "status"), cfg)
             self.assertIn("Full server (All ports)", status[0])
@@ -321,3 +327,8 @@ class ConsoleTest(unittest.TestCase):
             unlocked = bot.handle_update(cb(12345, "unlock_exec"), cfg)
             self.assertEqual(unlocked[0], "Lockdown is off.")
             self.assertFalse(access.current()["lockdown_enabled"])
+
+            # Corrupt .secret.key must fail safely without crashing decrypt_token()
+            bad_key = db.path.parent / ".secret.key"
+            bad_key.write_bytes(b"short")
+            self.assertEqual(decrypt_token(db, "enc:v1:" + "A" * 64), "")

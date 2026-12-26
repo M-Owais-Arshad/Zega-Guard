@@ -315,3 +315,38 @@ class SocApiTest(AppCase):
 
         sample_sources = self.client.get("/api/logs/sources?scope=sample", headers=headers).json()
         self.assertFalse(any(item["source_log"] == "alpha.log" for item in sample_sources["log_files"]))
+
+    def test_plus_sqli_comment_bypass_burst_dedup_and_advisory_guards(self):
+        from backend.log_parser import Detector, parse_line
+        from backend.remediation import advisory
+        from pathlib import Path
+        import tempfile
+
+        det = Detector()
+        # + encoded SQLi and inline comment SQLi must be High Risk
+        plus_line = parse_line('198.51.100.9 - - [26/Dec/2026:22:10:05 +0000] "GET /search?q=1%27+UNION+SELECT+password HTTP/1.1" 200 100 "-" "Mozilla"')
+        self.assertEqual(det.classify(plus_line)[2:], ("Suspicious HTTP Request", "High Risk"))
+        comment_line = parse_line('198.51.100.9 - - [26/Dec/2026:22:10:06 +0000] "GET /search?q=UNION/**/SELECT+1 HTTP/1.1" 200 100 "-" "Mozilla"')
+        self.assertEqual(det.classify(comment_line)[2:], ("Suspicious HTTP Request", "High Risk"))
+
+        # 15 identical-second 404 lines must still record the escalated Scanner Activity row
+        same_line = '203.0.113.55 - - [26/Dec/2026:22:10:05 +0000] "GET /nope HTTP/1.1" 404 12 "-" "curl/8"'
+        payload = "\n".join([same_line] * 16)
+        with tempfile.TemporaryDirectory() as folder:
+            from backend.database import Database
+            db = Database(Path(folder) / "burst.db")
+            db.initialize()
+            summary = Detector().ingest(db, "access.log", payload, "log")
+            self.assertEqual(summary["inserted"], 2)
+            with db.connect() as conn:
+                events = {row[0] for row in conn.execute("SELECT event_type FROM incidents")}
+            self.assertIn("Scanner Activity", events)
+
+        # Sudo hostname extraction
+        sudo = parse_line("Dec 21 10:00:02 prod-vps-1 sudo: pam_unix(sudo:auth): authentication failure; user=admin")
+        self.assertEqual(sudo["target_host"], "prod-vps-1")
+
+        # Advisory quotes netsh name and rejects loopback IPs
+        self.assertIn('name="Zega Guard-198.51.100.9"', advisory("netsh", "198.51.100.9"))
+        with self.assertRaises(ValueError):
+            advisory("ufw", "127.0.0.1")

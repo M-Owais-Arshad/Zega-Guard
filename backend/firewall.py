@@ -96,7 +96,10 @@ class Firewall:
                 entries.append(["-A", CHAIN, "-p", "ipv6-icmp", *comment, "-j", "RETURN"])
         else:
             jump = ["-A", "INPUT", "-p", "tcp", "-m", "multiport", "--dports", ports, *comment, "-j", CHAIN]
-            entries = [["-A", CHAIN, "-i", "lo", *comment, "-j", "RETURN"]]
+            entries = [
+                ["-A", CHAIN, "-i", "lo", *comment, "-j", "RETURN"],
+                ["-A", CHAIN, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", *comment, "-j", "RETURN"],
+            ]
         for ip in (policy["whitelist_ip"], policy["backup_ip"]):
             if ip and ipaddress.ip_address(ip).version == version:
                 entries.append(["-A", CHAIN, "-s", str(ipaddress.ip_address(ip)), *comment, "-j", "RETURN"])
