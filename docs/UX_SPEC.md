@@ -1,6 +1,6 @@
 # UX Specification
 
-The build-free Zega Guard dashboard uses the ZetaVPN Stealth Carbon surface and status tokens. Arrange the six views by operator workflow.
+The build-free Zega Guard dashboard uses the Stealth Carbon dark surface and status tokens. Arrange the six views by operator workflow.
 
 | View | Operator workflow |
 | --- | --- |

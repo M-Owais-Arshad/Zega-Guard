@@ -68,7 +68,7 @@ class Database:
             self.path.chmod(0o600)
         conn = sqlite3.connect(self.path, timeout=5)
         try:
-            conn.executescript((ROOT / "brain" / "db_schema.sql").read_text(encoding="utf-8"))
+            conn.executescript((ROOT / "backend" / "schema.sql").read_text(encoding="utf-8"))
             conn.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in conn.execute("PRAGMA table_info(access_config)")}
             if "pending_previous_json" not in columns:

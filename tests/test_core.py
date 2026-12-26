@@ -73,7 +73,7 @@ class StorageTest(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM hosts").fetchone()[0], 0)
 
     def test_upgrade_existing_access_table(self):
-        ddl = (ROOT / "brain" / "db_schema.sql").read_text(encoding="utf-8")
+        ddl = (ROOT / "backend" / "schema.sql").read_text(encoding="utf-8")
         old_path = self.db.path.with_name("before-ledger.db")
         conn = sqlite3.connect(old_path)
         try:

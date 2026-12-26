@@ -1,7 +1,0 @@
-ROLE: Backend Agent
-OWNED FILES: backend/database.py, backend/auth.py, backend/log_parser.py, backend/main.py
-RESPONSIBILITIES:
-- Implement SQLite WAL persistence matching brain/db_schema.sql.
-- Implement PBKDF2 admin authentication and session tokens.
-- Implement real Apache/Nginx/SSH/CSV/JSON log parsing + incremental 5s seek-offset tailer.
-- Expose clean FastAPI endpoints per docs/API_SPEC.md.

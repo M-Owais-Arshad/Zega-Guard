@@ -1,5 +1,0 @@
-ROLE: UI Agent
-OWNED FILES: frontend/index.html, frontend/assets/css/zega-guard.css, frontend/assets/js/api.js, frontend/assets/js/app.js
-RESPONSIBILITIES:
-- Replicate the ZetaVPN Stealth Carbon dark theme (#0c0d0f, #111214, #191a1c, #8f1d28, #34c47c, #dba03a, #d95862) with zero npm and zero external CDNs.
-- Build 6 views: Overview, Live Log Triage, Network Topology & CVSS Editor, AI Route Lab (BFS/DFS/UCS/A* + SVG), Zero-Trust & Telegram Bot Settings, Playbooks & Audit Log.

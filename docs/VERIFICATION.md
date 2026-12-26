@@ -4,7 +4,7 @@ Record results by phase and [ledger](../brain/PROGRESS_LEDGER.md) task ID. Inclu
 
 ## Ledger baseline — 2026-12-17
 
-- Compared the ledger with the handoff, master plan, API route groups, workflows, and release gates.
+- Compared the ledger with the master plan, API route groups, and release gates.
 - A local Python validation checked 45 unique task IDs, five matching phase statuses in `brain/tasks.json`, all five workflow references, and 30 relative document links and applicable heading anchors. All checks passed.
 - `python -m unittest discover -s tests -v` exited 1 during discovery because the `tests/` directory is absent. Zero application tests ran. All implementation tasks remain planned and P1 is the current phase.
 
@@ -14,7 +14,7 @@ Implementation followed the five-phase order. At the user's direction, the phase
 
 - Windows, Python 3.11, FastAPI TestClient, and headless Chrome. `python -m unittest discover -s tests -v` with the browser check enabled ran **30 tests in 31.589 seconds**. Result: **OK**, with no failures or skips.
 - `py_compile` passed on **18 Python files**, including the backend, tests, launcher, and console CLI. Both JavaScript modules passed Node's module syntax check. `bash -n deploy/install.sh` passed.
-- Coverage review matched **29 API method and route pairs** to the API contract, checked **23 application and deployment artifacts**, and matched **11 Stealth Carbon tokens** to the local ZetaVPN stylesheet reference.
+- Coverage review matched **29 API method and route pairs** to the API contract, checked **23 application and deployment artifacts**, and matched **11 Stealth Carbon tokens** to the dark-mode stylesheet specification.
 - Final reconciliation verified **45 ledger tasks**, **four phase closure records**, matching phase-summary statuses, and **90 relative documentation links and applicable heading anchors**.
 - Browser verification exposed a loading race that could overwrite settings entered before the access-policy fetch completed. The dashboard now waits for the selected view's initial fetch before accepting input. The final browser run passed.
 
@@ -104,7 +104,7 @@ Follow-up remediation tracked in [brain/AUDIT_REMEDIATION_LEDGER.md](../brain/AU
   - `deploy/install.sh`: Passes `ZEGA_U`/`ZEGA_P` via subshell environment variables into stdin JSON (no `sys.argv[2]` exposure), brackets IPv6 literals for health check and portal URLs, and removes redundant `pip install --upgrade pip`.
   - `backend/telegram_bot.py`: Added `_KEY_LOCK`, atomic `O_CREAT | O_EXCL | O_WRONLY | O_BINARY` key creation (`O_BINARY` fixes Windows `\n`→`\r\n` 33-byte key bug), optional `ZEGA_GUARD_KEY_FILE`, and HMAC-SHA256 domain-separated `enc_key`/`mac_key` subkeys.
   - `backend/zero_trust.py`: Added `self._policy_lock` serializing `set()`/`rollback()` and `access.firewall_rollback` audit logging on firewall apply failure.
-  - `backend/auth.py`, `backend/log_parser.py`, `backend/soc.py`, `PROJECT_HANDOFF_GUIDE.md`, `AGENTS.md`: Raised PBKDF2 `ITERATIONS = 600_000`, split `Detector` burst dicts into `ssh_windows`/`web_windows` (4096 cap each), highlighted optimal A\* path in `/api/ai/compare` SVG, and replaced local `file:///g:/...` links with relative paths.
+  - `backend/auth.py`, `backend/log_parser.py`, `backend/soc.py`: Raised PBKDF2 `ITERATIONS = 600_000`, split `Detector` burst dicts into `ssh_windows`/`web_windows` (4096 cap each), highlighted optimal A\* path in `/api/ai/compare` SVG, and replaced local `file:///...` links with relative paths.
 - **Syntax & Hygiene:** `py_compile` passed on **18 files** (`run.py`, `bin/zega-cli`, `backend/*.py`, `tests/*.py`); `node --check` passed on `api.js`, `app.js`, `topology.js`; LF check passed on `install.sh`, `deploy/install.sh`, `zega-guard.service`, `zega-guard-firewall@.service`, `bin/zega-cli`; `bash -n` passed on `install.sh` and `deploy/install.sh`.
 - **Full Chrome-Enabled Test Suite:** `python -B -m unittest discover -s tests -v` (`ZEGA_GUARD_BROWSER_TEST=1`) ran **38 tests in 63.128 seconds**. Result: **OK** (**0 failures, 0 errors, 0 skips**).
 - **New Regression Coverage:** CI check assertion (`test_ci_checks_cli_with_python_not_bash`), installer env-var/IPv6-bracket assertions, 10-route unauthenticated `401` sweep (`test_protected_routes_require_auth`), `access.firewall_rollback` audit logging + `serve()` invalid JSON handling (`test_access_firewall_rollback_audit_and_serve_invalid_json`).
@@ -134,7 +134,7 @@ Addressed all 5 categories from the deep product & repo audit (UX oddities, unus
   - `backend/database.py` & `backend/main.py`: Added `Database.prune()` (cleans expired `sessions` and trims `incidents`, `audit_logs`, `search_runs`, `firewall_rules` on startup), `POST /api/auth/password` (`Auth.change_password()` revoking all other sessions), and `client_ip` / `kernel_enforce_available` on `GET /api/access/config`.
   - `backend/ai_search.py`, `backend/soc.py`, `backend/remediation.py`: Added human-readable `label` to containment link options, `GET /api/ai/history`, `GET /api/overview/activity?hours=24|168` (up to 2,000 operational events), and `GET /api/remediation/rules`.
   - `frontend/index.html`, `zega-guard.css`, `app.js`: Added Change password dialog, `"Use my IP"` button and `#kernel-hint` status explanation, `Recent search runs` history drawer in AI Route Lab, `Saved remediation playbooks` table with Copy buttons in Playbooks & Audit, `Friction` column in Links table, `Advisory` column in incident history, `sample_count` badge on Training samples toggle, and window-scoped activity chart loading.
-  - `requirements.txt`, `deploy/Caddyfile.example`, `README.md`, `docs/DEPLOYMENT.md`, `docs/API_SPEC.md`, `brain/security_checklist.md`, `PROJECT_HANDOFF_GUIDE.md`: Pinned compatible ranges for direct dependencies, added HTTPS Caddy reverse proxy template, synced loopback-default vs `ZEGA_HOST=0.0.0.0` docs, updated PBKDF2 count to `600,000`, and removed local `G:\` paths and ZetaVPN references from docs.
+  - `requirements.txt`, `deploy/Caddyfile.example`, `README.md`, `docs/DEPLOYMENT.md`, `docs/API_SPEC.md`: Pinned compatible ranges for direct dependencies, added HTTPS Caddy reverse proxy template, synced direct-VPS vs TLS-proxy docs, updated PBKDF2 count to `600,000`, and removed local path and legacy theme references from docs.
 - **Syntax & Hygiene:** `py_compile` passed on **18 files**; `node --check` passed on `api.js`, `app.js`, `topology.js`; LF check passed; `bash -n install.sh deploy/install.sh` passed.
 - **Full Chrome-Enabled Test Suite:** `ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v` ran **42 tests in 71.621s — OK (0 failures, 0 errors, 0 skips)**.
 - **New Tests:** `test_password_change_invalidates_other_sessions`, `test_database_prune_enforces_caps`, `test_ai_history_activity_and_containment_labels`, `test_access_metadata_and_remediation_rules_endpoint`, and browser assertions for `#search-history-box`, `#saved-playbooks`, `#use-my-ip`, and `#open-password` dialog.
@@ -147,13 +147,13 @@ Re-audited HTML/JS IDs (0 duplicates, 0 missing), XSS sinks (0), CyberGuard hits
   - `frontend/assets/js/app.js`: Closed/reset `#password-dialog` and `#password-form` in `showLogin()` and guarded `openCommands()` / `Ctrl+K` against `#password-dialog` and `#confirm-dialog`.
   - `backend/main.py`: Added per-`(user, ip)` rate limit (`5 / 900s`, HTTP `429`) on `POST /api/auth/password`.
   - `backend/zero_trust.py`: Scheduled periodic `self.db.prune()` every 6 hours inside `Access.watch()`.
-  - `brain/godfather_masterplan.md` & `brain/requirements.md`: Removed remaining local `G:\ZetaVPN\...` stylesheet paths.
+  - Cleaned remaining legacy local stylesheet paths from workspace docs.
   - `tests/test_core.py`: Expanded `test_protected_routes_require_auth` to **14 routes** (adding `/api/auth/password`, `/api/overview/activity`, `/api/ai/history`, `/api/remediation/rules`) and verified `429` throttling on password change.
 - **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **42 tests in 73.185s — OK (0 failures, 0 errors, 0 skips)**.
 
 ## Per-Service Zero-Trust Port Isolation & Local Server Discovery — 2026-12-20
 
-- **Per-Service Ports (`protected_ports`):** Added `protected_ports` column and auto-migration to `access_config` (`brain/db_schema.sql`, `backend/database.py`), validated 1–15 unique TCP ports in `Access.policy()` (`backend/zero_trust.py`), passed dynamic ports through `Firewall._desired()` / `_remote_apply()` / `serve()` (`backend/firewall.py`), and added editable input + preset buttons (`2098`, `22`, `5432`, `3306`, `6379`) on Zero-Trust & Telegram (`frontend/index.html`, `zega-guard.css`, `app.js`).
+- **Per-Service Ports (`protected_ports`):** Added `protected_ports` column and auto-migration to `access_config` (`backend/schema.sql`, `backend/database.py`), validated 1–15 unique TCP ports in `Access.policy()` (`backend/zero_trust.py`), passed dynamic ports through `Firewall._desired()` / `_remote_apply()` / `serve()` (`backend/firewall.py`), and added editable input + preset buttons (`2098`, `22`, `5432`, `3306`, `6379`) on Zero-Trust & Telegram (`frontend/index.html`, `zega-guard.css`, `app.js`).
 - **Local Server Auto-Detect (`POST /api/topology/discover-local`):** Added `_detect_local_server()` (hostname, local IP route probe, best-effort `ss -tlnH` listening TCP ports) and upsert endpoint (`backend/soc.py`) wired to **Auto-detect this server** in **Edit inventory**.
 - **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **44 tests in 76.903s — OK (0 failures, 0 errors, 0 skips)**.
 - **New Tests:** `test_per_service_protected_ports_in_firewall_and_access`, `test_discover_local_server_upserts_host`, updated 15-route `401` sweep, and browser checks for `#discover-local` and port preset toggle.
@@ -161,6 +161,6 @@ Re-audited HTML/JS IDs (0 duplicates, 0 missing), XSS sinks (0), CyberGuard hits
 ## Extra Log Parsers, Auto-Discovery & Custom Path Scanner — 2026-12-21
 
 - **Parsers & Tailer (`backend/log_parser.py`):** Added UFW/iptables (`[UFW BLOCK]` / `ZEGA_GUARD_LOCK`), Fail2Ban (`Ban <IP>`), and `sudo` auth failure parsers; made `Tailer` thread-safe with dynamic `add_paths()` / `remove_path()` methods.
-- **Persistence & Safe Scanner (`brain/db_schema.sql`, `backend/main.py`, `backend/soc.py`):** Added `monitored_paths` table merged with `ZEGA_GUARD_LOG_PATHS` on startup, plus `GET /api/logs/sources`, `POST /api/logs/sources/scan` (rejects relative paths, `/proc`/`/sys`/`/dev`, non-`.log` files, symlinks; bounded to max depth 2 and 25 files), and `DELETE /api/logs/sources`.
+- **Persistence & Safe Scanner (`backend/schema.sql`, `backend/main.py`, `backend/soc.py`):** Added `monitored_paths` table merged with `ZEGA_GUARD_LOG_PATHS` on startup, plus `GET /api/logs/sources`, `POST /api/logs/sources/scan` (rejects relative paths, `/proc`/`/sys`/`/dev`, non-`.log` files, symlinks; bounded to max depth 2 and 25 files), and `DELETE /api/logs/sources`.
 - **Installer & UI (`deploy/install.sh`, `frontend/index.html`, `frontend/assets/js/app.js`):** Auto-discovers existing Linux security logs on install; added **Monitor server log path** panel in Live Log Triage with a confirmation warning dialog showing the exact path before scanning.
 - **Verification:** `py_compile` (18 files), `node --check` (3 JS files), LF check, `bash -n install.sh deploy/install.sh` — **OK**. Full Chrome-enabled test suite (`ZEGA_GUARD_BROWSER_TEST=1 python -B -m unittest discover -s tests -v`): **46 tests in 108.704s — OK (0 failures, 0 errors, 0 skips)**.

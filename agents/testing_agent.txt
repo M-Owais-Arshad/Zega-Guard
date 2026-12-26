@@ -1,6 +1,0 @@
-ROLE: Testing Agent
-OWNED FILES: tests/, sample_logs/, docs/VERIFICATION.md
-RESPONSIBILITIES:
-- Test A* heuristic admissibility across all nodes, BFS min-hop optimality, UCS/A* min-cost optimality, and DFS connectivity.
-- Test Zero-Trust single-IP blocking, Dead-Man's Switch rollback, and Telegram bot silent-ignore for non-admin chat IDs.
-- Test SSH/Nginx/CSV log parsing with real-format fixtures and verify live ingestion with normal test-environment traffic.

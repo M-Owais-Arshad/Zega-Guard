@@ -8,3 +8,14 @@ __pycache__/
 *.db-shm
 logs/
 .pytest_cache/
+
+# Local workspace / agent governance files (kept locally, not published)
+agents/
+workflows/
+rules/
+brain/
+AGENTS.md
+DESIGN.md
+PRODUCT.md
+PROJECT_HANDOFF_GUIDE.md
+docs/PHASE_PROMPTS.md

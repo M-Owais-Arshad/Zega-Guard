@@ -133,14 +133,14 @@ deploy_files_and_venv() {
   fi
   usermod -aG adm zega-guard 2>/dev/null || true
 
-  install -d -m 0755 "$TARGET_DIR" "$TARGET_DIR/backend" "$TARGET_DIR/brain" \
+  install -d -m 0755 "$TARGET_DIR" "$TARGET_DIR/backend" \
     "$TARGET_DIR/frontend/assets/css" "$TARGET_DIR/frontend/assets/img" \
     "$TARGET_DIR/frontend/assets/js" "$TARGET_DIR/bin" "$TARGET_DIR/sample_logs"
   install -d -o zega-guard -g zega-guard -m 0700 "$TARGET_DIR/data"
   install -d -o root -g zega-guard -m 0750 "$ENV_DIR"
 
   install -m 0644 "$SOURCE_DIR"/backend/*.py "$TARGET_DIR/backend/"
-  install -m 0644 "$SOURCE_DIR/brain/db_schema.sql" "$TARGET_DIR/brain/"
+  install -m 0644 "$SOURCE_DIR/backend/schema.sql" "$TARGET_DIR/backend/"
   install -m 0644 "$SOURCE_DIR/frontend/index.html" "$TARGET_DIR/frontend/"
   install -m 0644 "$SOURCE_DIR"/frontend/assets/css/*.css "$TARGET_DIR/frontend/assets/css/"
   install -m 0644 "$SOURCE_DIR"/frontend/assets/img/* "$TARGET_DIR/frontend/assets/img/"
